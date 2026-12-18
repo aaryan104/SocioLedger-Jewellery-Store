@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     api_timeout_seconds: float = 25
     database_url: str = "sqlite:///./socioledger.db"
     frontend_origin: str = "http://localhost:5173"
+    admin_passcode: str = "admin123"
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
 settings = Settings()

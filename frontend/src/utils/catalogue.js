@@ -15,14 +15,29 @@ export const groupOf = (p) => pick(p, ['item_group_name', 'category_name', 'grou
 export const cadOf = (p) => pick(p, ['stl_file_url'], '');
 export const priceOf = (p) => pick(p, ['selling_price', 'sale_price', 'price', 'mrp', 'amount'], null);
 
-export const priceLabel = (p) => {
-  const raw = priceOf(p);
-  if (raw == null) return 'Price on request';
-  return new Intl.NumberFormat('en-IN', {
+export const formatINR = (amount) =>
+  new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
     maximumFractionDigits: 0,
-  }).format(Number(raw) || 0);
+  }).format(Number(amount) || 0);
+
+export const computeUnitPrice = (p, siteSettings = {}) => {
+  const apiPrice = priceOf(p);
+  if (apiPrice != null && Number(apiPrice) > 0) return Number(apiPrice);
+  const goldRate = parseFloat(siteSettings?.gold_rate_per_gram) || 0;
+  const makingPct = parseFloat(siteSettings?.making_charge_percent) || 0;
+  const netWt = parseFloat(p?.net_weight) || 0;
+  if (goldRate > 0 && netWt > 0) {
+    return Math.round(netWt * goldRate * (1 + makingPct / 100));
+  }
+  return null;
+};
+
+export const priceLabel = (p, siteSettings = {}) => {
+  const val = computeUnitPrice(p, siteSettings);
+  if (val == null) return 'Price on request';
+  return formatINR(val);
 };
 
 export const formatWeight = (val, unit = 'g') => {

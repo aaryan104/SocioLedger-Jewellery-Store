@@ -15,7 +15,7 @@ import {
   priceLabel,
 } from '../utils/catalogue';
 
-export default function QuickInspectModal({ product, onClose, onAdd }) {
+export default function QuickInspectModal({ product, siteSettings, onClose, onAdd }) {
   const [activeSrc, setActiveSrc] = useState('');
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const [dragging, setDragging] = useState(false);
@@ -130,7 +130,7 @@ export default function QuickInspectModal({ product, onClose, onAdd }) {
 
             <p className="mono-id">DESIGN {pick(product, ['design_no'], '—')}</p>
             <h2>{nameOf(product)}</h2>
-            <p className="modal-price">{priceLabel(product)}</p>
+            <p className="modal-price">{priceLabel(product, siteSettings)}</p>
 
             <div className="weight-grid">
               <div className="weight-cell">

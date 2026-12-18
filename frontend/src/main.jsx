@@ -12,8 +12,11 @@ import {
 } from 'react-router-dom';
 import {
   ArrowRight,
+  Banknote,
   Box,
+  Building2,
   Check,
+  CreditCard,
   Download,
   ExternalLink,
   Gem,
@@ -22,24 +25,37 @@ import {
   Mail,
   MapPin,
   Minus,
-  Package,
   Phone,
   Plus,
   ReceiptText,
   Rotate3d,
   Search,
+  ShieldCheck,
   ShoppingBag,
+  Smartphone,
   Sparkles,
   X,
 } from 'lucide-react';
-import { getCategories, getCompany, getOrders, getProduct, getProducts, placeOrder } from './api';
+import {
+  createPaymentSession,
+  getCategories,
+  getCompany,
+  getOrders,
+  getProduct,
+  getProducts,
+  getSiteSettings,
+} from './api';
 import JewelStage3D from './components/JewelStage3D';
 import Tilt3DCard from './components/Tilt3DCard';
 import QuickInspectModal from './components/QuickInspectModal';
 import BagDrawer from './components/BagDrawer';
+import PaymentGatewayModal from './components/PaymentGatewayModal';
+import AdminPage from './components/AdminPage';
 import {
   cadOf,
+  computeUnitPrice,
   formatDate,
+  formatINR,
   formatPhone,
   formatWeight,
   groupOf,
@@ -53,6 +69,30 @@ import {
   socialLinksOf,
 } from './utils/catalogue';
 import './style.css';
+
+const DEFAULT_SETTINGS = {
+  announcement_text: 'LIVE SOCIOLEDGER CATALOGUE',
+  brand_subtitle: 'SOCIOLEDGER VAULT',
+  hero_badge: 'SOCIOLEDGER LIVE VAULT',
+  hero_title_italic: 'Crafted in 3D precision.',
+  hero_subtitle:
+    'Explore live designs directly from the SocioLedger vault — complete with verified gross, less, carat, and net weights plus 3D CAD assets.',
+  hero_primary_cta: 'EXPLORE COLLECTION',
+  hero_secondary_cta: 'FULL CATALOGUE',
+  collection_eyebrow: 'LIVE CATALOGUE',
+  collection_heading: 'Curated',
+  collection_heading_italic: 'Designs',
+  products_eyebrow: 'SOCIOLEDGER LIVE CATALOGUE',
+  products_heading: 'Find your',
+  products_heading_italic: 'forever piece.',
+  products_subtitle:
+    'Filtered live from SocioLedger designs with full weight specifications and 3D CAD (.3dm) support.',
+  footer_note: 'Live catalogue powered by SocioLedger APIs',
+  gold_rate_per_gram: '0',
+  making_charge_percent: '0',
+  gst_percent: '3',
+  booking_token_amount: '5000',
+};
 
 const CartContext = createContext(null);
 const useCart = () => useContext(CartContext);
@@ -146,7 +186,7 @@ function CartProvider({ children }) {
   );
 }
 
-function Header({ company, groups, mobileSearchOpen, setMobileSearchOpen }) {
+function Header({ company, groups, siteSettings, mobileSearchOpen, setMobileSearchOpen }) {
   const { count, setDrawerOpen } = useCart();
   const [term, setTerm] = useState('');
   const navigate = useNavigate();
@@ -163,7 +203,7 @@ function Header({ company, groups, mobileSearchOpen, setMobileSearchOpen }) {
     <header className="site-header">
       <div className="announcement-bar">
         <span>
-          LIVE SOCIOLEDGER CATALOGUE
+          {siteSettings.announcement_text}
           {company?.company_name ? ` · ${company.company_name.toUpperCase()}` : ''}
           {phone ? ` · ${phone}` : ''}
         </span>
@@ -181,18 +221,19 @@ function Header({ company, groups, mobileSearchOpen, setMobileSearchOpen }) {
             )}
             <div>
               <strong>{company?.company_name || 'Loading Store…'}</strong>
-              <small>SOCIOLEDGER VAULT</small>
+              <small>{siteSettings.brand_subtitle}</small>
             </div>
           </Link>
 
           <nav className="desktop-nav" aria-label="Primary Navigation">
             <Link to="/products">All Pieces</Link>
-            {groups.slice(0, 4).map((g) => (
+            {groups.slice(0, 3).map((g) => (
               <Link key={g} to={`/products?group=${encodeURIComponent(g)}`}>
                 {g}
               </Link>
             ))}
             <Link to="/orders">Orders</Link>
+            <Link to="/admin">Admin</Link>
           </nav>
 
           <div className="nav-actions">
@@ -243,7 +284,7 @@ function Header({ company, groups, mobileSearchOpen, setMobileSearchOpen }) {
   );
 }
 
-function ProductCard({ product, onInspect }) {
+function ProductCard({ product, siteSettings, onInspect }) {
   const { add } = useCart();
   const [addedFlash, setAddedFlash] = useState(false);
   const detailUrl = `/product/${encodeURIComponent(idOf(product))}`;
@@ -287,7 +328,7 @@ function ProductCard({ product, onInspect }) {
           {nameOf(product)}
         </Link>
 
-        <p className="card-price">{priceLabel(product)}</p>
+        <p className="card-price">{priceLabel(product, siteSettings)}</p>
 
         <div className="weight-grid compact">
           <div className="weight-cell">
@@ -392,7 +433,7 @@ function StoreBento({ company, productCount, categoryCount }) {
   );
 }
 
-function Home({ company, categories, products, groups, loading, error, onInspect }) {
+function Home({ company, categories, products, groups, siteSettings, loading, error, onInspect }) {
   const [selectedGroup, setSelectedGroup] = useState('ALL');
   const [cadOnly, setCadOnly] = useState(false);
 
@@ -417,30 +458,27 @@ function Home({ company, categories, products, groups, loading, error, onInspect
 
   return (
     <main className="page-shell">
-      {/* Split Editorial Hero + Interactive 3D Three.js Jewel Stage */}
       <section className="hero-section">
         <div className="hero-ambient" aria-hidden="true" />
         <div className="hero-grid">
           <div className="hero-copy">
             <span className="live-pill">
               <span className="pulse-dot sm" />
-              SOCIOLEDGER LIVE VAULT
+              {siteSettings.hero_badge}
             </span>
             <h1>
               {company?.company_name || 'Fine Jewellery'}
               <br />
-              <i>Crafted in 3D precision.</i>
+              <i>{siteSettings.hero_title_italic}</i>
             </h1>
-            <p className="hero-sub">
-              Explore live designs directly from the SocioLedger vault — complete with verified gross, less, carat, and net weights plus 3D CAD assets.
-            </p>
+            <p className="hero-sub">{siteSettings.hero_subtitle}</p>
 
             <div className="hero-cta-row">
               <a className="btn-gold lg" href="#collection">
-                EXPLORE COLLECTION <ArrowRight size={16} />
+                {siteSettings.hero_primary_cta} <ArrowRight size={16} />
               </a>
               <Link className="btn-outline lg" to="/products">
-                FULL CATALOGUE ({products.length})
+                {siteSettings.hero_secondary_cta} ({products.length})
               </Link>
             </div>
           </div>
@@ -458,19 +496,19 @@ function Home({ company, categories, products, groups, loading, error, onInspect
 
       <StoreBento company={company} productCount={products.length} categoryCount={categories.length} />
 
-      {/* Live Item Groups, Categories & 3D Product Grid */}
       <section className="collection-section" id="collection">
         <div className="section-head">
           <div>
-            <p className="eyebrow">LIVE CATALOGUE</p>
-            <h2>Curated <i>Designs</i></h2>
+            <p className="eyebrow">{siteSettings.collection_eyebrow}</p>
+            <h2>
+              {siteSettings.collection_heading} <i>{siteSettings.collection_heading_italic}</i>
+            </h2>
           </div>
           <Link className="inline-gold-link" to="/products">
             Open Full Filter View <ArrowRight size={14} />
           </Link>
         </div>
 
-        {/* Item-Group & CAD filter bar */}
         <div className="chip-scroller" role="tablist" aria-label="Item Groups">
           <button
             type="button"
@@ -509,7 +547,6 @@ function Home({ company, categories, products, groups, loading, error, onInspect
           )}
         </div>
 
-        {/* Live Categories from category/list/online */}
         {categories.length > 0 && (
           <div className="categories-block">
             <small className="eyebrow">SOCIOLEDGER CATEGORIES ({categories.length})</small>
@@ -535,7 +572,7 @@ function Home({ company, categories, products, groups, loading, error, onInspect
         ) : visibleProducts.length ? (
           <div className="product-grid">
             {visibleProducts.map((p) => (
-              <ProductCard key={idOf(p)} product={p} onInspect={onInspect} />
+              <ProductCard key={idOf(p)} product={p} siteSettings={siteSettings} onInspect={onInspect} />
             ))}
           </div>
         ) : (
@@ -546,7 +583,7 @@ function Home({ company, categories, products, groups, loading, error, onInspect
   );
 }
 
-function ProductsPage({ allGroups, categories, onInspect }) {
+function ProductsPage({ allGroups, categories, siteSettings, onInspect }) {
   const [params, setParams] = useSearchParams();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -610,11 +647,11 @@ function ProductsPage({ allGroups, categories, onInspect }) {
     <main className="page-shell inner-page">
       <div className="inner-head">
         <div>
-          <p className="eyebrow">SOCIOLEDGER LIVE CATALOGUE</p>
-          <h1>Find your <i>forever piece.</i></h1>
-          <p className="muted-copy">
-            Filtered live from SocioLedger designs with full weight specifications and 3D CAD (.3dm) support.
-          </p>
+          <p className="eyebrow">{siteSettings.products_eyebrow}</p>
+          <h1>
+            {siteSettings.products_heading} <i>{siteSettings.products_heading_italic}</i>
+          </h1>
+          <p className="muted-copy">{siteSettings.products_subtitle}</p>
         </div>
 
         <div className="sort-wrap">
@@ -697,7 +734,7 @@ function ProductsPage({ allGroups, categories, onInspect }) {
       ) : sortedProducts.length ? (
         <div className="product-grid">
           {sortedProducts.map((p) => (
-            <ProductCard key={idOf(p)} product={p} onInspect={onInspect} />
+            <ProductCard key={idOf(p)} product={p} siteSettings={siteSettings} onInspect={onInspect} />
           ))}
         </div>
       ) : (
@@ -714,7 +751,7 @@ function ProductsPage({ allGroups, categories, onInspect }) {
   );
 }
 
-function ProductPage() {
+function ProductPage({ siteSettings }) {
   const { id } = useParams();
   const { add, setDrawerOpen } = useCart();
   const [product, setProduct] = useState(null);
@@ -837,7 +874,7 @@ function ProductPage() {
           </div>
           <p className="mono-id">DESIGN {pick(product, ['design_no'], '—')}</p>
           <h1>{nameOf(product)}</h1>
-          <h3 className="modal-price">{priceLabel(product)}</h3>
+          <h3 className="modal-price">{priceLabel(product, siteSettings)}</h3>
           <p className="muted-copy">
             Live specifications retrieved from SocioLedger. Contact the store for current gold rate valuation and custom sizing.
           </p>
@@ -910,12 +947,13 @@ function ProductPage() {
   );
 }
 
-function CartPage() {
+function CartPage({ siteSettings }) {
   const { items, change, remove, count } = useCart();
   const navigate = useNavigate();
 
   const totalNet = items.reduce((sum, i) => sum + (parseFloat(i.product?.net_weight) || 0) * i.quantity, 0);
   const totalGross = items.reduce((sum, i) => sum + (parseFloat(i.product?.gross_weight) || 0) * i.quantity, 0);
+  const itemSubtotal = items.reduce((sum, i) => sum + (computeUnitPrice(i.product, siteSettings) || 0) * i.quantity, 0);
 
   return (
     <main className="page-shell inner-page">
@@ -962,10 +1000,13 @@ function CartPage() {
               <div><span>Selected Pieces</span><b className="mono">{count}</b></div>
               <div><span>Total Gross Weight</span><b className="mono">{totalGross.toFixed(3)} g</b></div>
               <div><span>Total Net Weight</span><b className="mono gold-text">{totalNet.toFixed(3)} g</b></div>
+              {itemSubtotal > 0 && (
+                <div><span>Estimated Subtotal</span><b className="mono gold-text">{formatINR(itemSubtotal)}</b></div>
+              )}
             </div>
-            <p className="muted-copy">Final pricing and availability are confirmed directly by the store.</p>
+            <p className="muted-copy">Proceed to checkout to pay via UPI, Card, NetBanking, or Cash on Delivery.</p>
             <button type="button" className="btn-gold full-w" onClick={() => navigate('/checkout')}>
-              CONTINUE TO CHECKOUT
+              PROCEED TO CHECKOUT
             </button>
           </aside>
         </div>
@@ -974,8 +1015,15 @@ function CartPage() {
   );
 }
 
-function CheckoutPage() {
-  const { items, clear } = useCart();
+const PAYMENT_OPTIONS = [
+  { id: 'upi', label: 'UPI / QR (GPay, PhonePe)', icon: Smartphone },
+  { id: 'card', label: 'Credit / Debit Card', icon: CreditCard },
+  { id: 'netbanking', label: 'NetBanking', icon: Building2 },
+  { id: 'cod', label: 'Cash / Pay at Showroom', icon: Banknote },
+];
+
+function CheckoutPage({ company, siteSettings }) {
+  const { items, clear, count } = useCart();
   const navigate = useNavigate();
   const [form, setForm] = useState({
     customer_name: '',
@@ -983,8 +1031,21 @@ function CheckoutPage() {
     phone: '',
     address: '',
   });
+  const [paymentMethod, setPaymentMethod] = useState('upi');
+  const [gatewaySession, setGatewaySession] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const gstPct = parseFloat(siteSettings?.gst_percent) || 3;
+  const bookingToken = parseFloat(siteSettings?.booking_token_amount) || 5000;
+  const computedSubtotal = items.reduce(
+    (sum, i) => sum + (computeUnitPrice(i.product, siteSettings) || 0) * i.quantity,
+    0
+  );
+  const isBookingToken = computedSubtotal <= 0;
+  const subtotal = isBookingToken ? bookingToken : computedSubtotal;
+  const gst = Math.round(subtotal * (gstPct / 100) * 100) / 100;
+  const total = Math.round((subtotal + gst) * 100) / 100;
 
   const update = (e) => setForm((old) => ({ ...old, [e.target.name]: e.target.value }));
 
@@ -993,25 +1054,33 @@ function CheckoutPage() {
     setBusy(true);
     setError('');
     try {
-      const order = await placeOrder({
+      const session = await createPaymentSession({
         ...form,
+        payment_method: paymentMethod,
         items: items.map(({ id, product, quantity }) => ({
           product_id: id,
           design_no: String(pick(product, ['design_no'])),
           item_name: nameOf(product),
           photo: imageOf(product),
+          net_weight: String(pick(product, ['net_weight'], '')),
+          unit_price: computeUnitPrice(product, siteSettings) || 0,
           quantity,
         })),
       });
       localStorage.setItem('sl-last-email', form.email);
-      clear();
-      navigate('/order-success', { state: { order } });
+
+      if (paymentMethod === 'cod') {
+        clear();
+        navigate('/order-success', { state: { order: session.order } });
+      } else {
+        setGatewaySession(session);
+      }
     } catch (err) {
       const detail = err.response?.data?.detail;
       setError(
         Array.isArray(detail)
           ? detail.map((d) => d.msg).join(', ')
-          : detail || 'Could not place demo order. Please try again.'
+          : detail || 'Could not start checkout. Please try again.'
       );
     } finally {
       setBusy(false);
@@ -1031,31 +1100,85 @@ function CheckoutPage() {
 
   return (
     <main className="page-shell inner-page">
-      <p className="eyebrow">DEMO CHECKOUT · NO PAYMENT</p>
-      <h1>Complete your <i>details.</i></h1>
-      <form className="checkout-form glass-panel" onSubmit={submit}>
-        <label>
-          Full name
-          <input required minLength="2" name="customer_name" value={form.customer_name} onChange={update} />
-        </label>
-        <label>
-          Email
-          <input required type="email" name="email" value={form.email} onChange={update} />
-        </label>
-        <label>
-          Phone
-          <input required minLength="7" name="phone" value={form.phone} onChange={update} />
-        </label>
-        <label>
-          Delivery address
-          <textarea required minLength="8" name="address" value={form.address} onChange={update} />
-        </label>
-        {error && <p className="error-text">{String(error)}</p>}
-        <button disabled={busy} className="btn-gold lg">
-          {busy ? 'PLACING ORDER…' : 'PLACE DEMO ORDER'}
-        </button>
-        <p className="muted-copy">Saves a local demo order in SQLite. No online payment is collected.</p>
-      </form>
+      <p className="eyebrow">SECURE E-COMMERCE CHECKOUT</p>
+      <h1>Complete your <i>order.</i></h1>
+
+      <div className="cart-layout">
+        <form className="checkout-form glass-panel" onSubmit={submit}>
+          <label>
+            Full name
+            <input required minLength="2" name="customer_name" value={form.customer_name} onChange={update} />
+          </label>
+          <label>
+            Email
+            <input required type="email" name="email" value={form.email} onChange={update} />
+          </label>
+          <label>
+            Phone
+            <input required minLength="7" name="phone" value={form.phone} onChange={update} />
+          </label>
+          <label>
+            Delivery address
+            <textarea required minLength="8" name="address" value={form.address} onChange={update} />
+          </label>
+
+          <div className="pay-methods">
+            <span className="eyebrow">PAYMENT METHOD</span>
+            <div className="pay-method-grid">
+              {PAYMENT_OPTIONS.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`pay-method-btn ${paymentMethod === id ? 'selected' : ''}`}
+                  onClick={() => setPaymentMethod(id)}
+                >
+                  <Icon size={16} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {error && <p className="error-text">{String(error)}</p>}
+          <button disabled={busy} className="btn-gold lg">
+            <ShieldCheck size={16} />
+            {busy
+              ? 'INITIALIZING GATEWAY…'
+              : paymentMethod === 'cod'
+                ? `CONFIRM COD ORDER (${formatINR(total)})`
+                : `PROCEED TO PAY ${formatINR(total)}`}
+          </button>
+        </form>
+
+        <aside className="summary-card glass-panel">
+          <h3>PAYMENT BREAKDOWN</h3>
+          <div className="summary-rows">
+            <div><span>Items</span><b className="mono">{count}</b></div>
+            <div>
+              <span>{isBookingToken ? 'Advance Booking Token' : 'Catalogue Subtotal'}</span>
+              <b className="mono">{formatINR(subtotal)}</b>
+            </div>
+            <div><span>GST ({gstPct}%)</span><b className="mono">{formatINR(gst)}</b></div>
+            <div><span>Total Payable</span><b className="mono gold-text">{formatINR(total)}</b></div>
+          </div>
+          {isBookingToken && (
+            <p className="muted-copy">
+              Live SocioLedger items are Quote-on-Request unless an Admin Gold Rate is configured in /admin. This checkout collects a refundable booking token.
+            </p>
+          )}
+        </aside>
+      </div>
+
+      <PaymentGatewayModal
+        session={gatewaySession}
+        company={company}
+        onCancel={() => setGatewaySession(null)}
+        onSuccess={(paidOrder) => {
+          setGatewaySession(null);
+          clear();
+          navigate('/order-success', { state: { order: paidOrder } });
+        }}
+      />
     </main>
   );
 }
@@ -1070,13 +1193,17 @@ function SuccessPage() {
         <div className="success-icon">
           <Check size={32} />
         </div>
-        <p className="eyebrow">THANK YOU</p>
-        <h1>Your request is with us.</h1>
-        <p className="muted-copy">Your demo order was saved locally.</p>
+        <p className="eyebrow">ORDER CONFIRMED</p>
+        <h1>Thank you for your order.</h1>
+        <p className="muted-copy">Your order and payment receipt have been recorded.</p>
         {order && (
           <div className="order-summary-box">
             <h3>Order Reference: <span className="mono gold-text">{order.order_number}</span></h3>
-            <p>{order.status} · Total items: {order.total_items}</p>
+            <p>
+              Status: <b>{order.status}</b> · Payment: <span className="mono">{order.payment_method?.toUpperCase()} ({order.payment_status})</span>
+            </p>
+            {order.payment_id && <p className="mono-sub">Transaction ID: {order.payment_id}</p>}
+            <p>Total Paid / Payable: <strong className="mono gold-text">{formatINR(order.total_amount)}</strong></p>
             {order.customer_name && <p>{order.customer_name} ({order.email}) · {order.phone}</p>}
             {order.address && <p>{order.address}</p>}
             {Array.isArray(order.items) && order.items.length > 0 && (
@@ -1131,9 +1258,9 @@ function OrdersPage() {
 
   return (
     <main className="page-shell inner-page">
-      <p className="eyebrow">DEMO ORDER HISTORY</p>
+      <p className="eyebrow">ORDER &amp; PAYMENT HISTORY</p>
       <h1>Your <i>orders.</i></h1>
-      <p className="muted-copy">Look up demo orders saved in SQLite by checkout email.</p>
+      <p className="muted-copy">Look up your orders and payment receipts by checkout email.</p>
 
       <form className="search-box glass-panel" onSubmit={submit}>
         <Mail size={16} />
@@ -1158,12 +1285,18 @@ function OrdersPage() {
           <article className="order-card glass-panel" key={order.id}>
             <div className="order-head">
               <div>
-                <small className="eyebrow">{order.status}</small>
+                <small className="eyebrow">
+                  {order.status} · {order.payment_method?.toUpperCase()} ({order.payment_status})
+                </small>
                 <h3 className="mono">{order.order_number}</h3>
               </div>
-              <span className="muted-copy">{formatDate(order.created_at)}</span>
+              <div className="admin-order-right">
+                <strong className="mono gold-text">{formatINR(order.total_amount)}</strong>
+                <span className="muted-copy">{formatDate(order.created_at)}</span>
+              </div>
             </div>
             <p>{order.customer_name} · {order.email}{order.phone ? ` · ${order.phone}` : ''}</p>
+            {order.payment_id && <p className="mono-sub">Transaction ID: {order.payment_id}</p>}
             {order.address && <p className="muted-copy">{order.address}</p>}
             <ul>
               {order.items.map((item, idx) => (
@@ -1214,6 +1347,7 @@ function AppShell() {
   const [company, setCompany] = useState(null);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [siteSettings, setSiteSettings] = useState(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [inspectProduct, setInspectProduct] = useState(null);
@@ -1222,18 +1356,23 @@ function AppShell() {
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([getCompany(), getCategories(), getProducts()]).then(([compRes, catRes, prodRes]) => {
-      if (!active) return;
-      if (compRes.status === 'fulfilled') setCompany(compRes.value);
-      if (catRes.status === 'fulfilled') setCategories(catRes.value);
-      if (prodRes.status === 'fulfilled') {
-        setProducts(prodRes.value);
-        setError('');
-      } else {
-        setError('Unable to reach backend /api/products. Start the FastAPI server and refresh.');
+    Promise.allSettled([getCompany(), getCategories(), getProducts(), getSiteSettings()]).then(
+      ([compRes, catRes, prodRes, cfgRes]) => {
+        if (!active) return;
+        if (compRes.status === 'fulfilled') setCompany(compRes.value);
+        if (catRes.status === 'fulfilled') setCategories(catRes.value);
+        if (cfgRes.status === 'fulfilled' && cfgRes.value) {
+          setSiteSettings((old) => ({ ...old, ...cfgRes.value }));
+        }
+        if (prodRes.status === 'fulfilled') {
+          setProducts(prodRes.value);
+          setError('');
+        } else {
+          setError('Unable to reach backend /api/products. Start the FastAPI server and refresh.');
+        }
+        setLoading(false);
       }
-      setLoading(false);
-    });
+    );
     return () => {
       active = false;
     };
@@ -1248,6 +1387,7 @@ function AppShell() {
       <Header
         company={company}
         groups={groups}
+        siteSettings={siteSettings}
         mobileSearchOpen={mobileSearchOpen}
         setMobileSearchOpen={setMobileSearchOpen}
       />
@@ -1261,6 +1401,7 @@ function AppShell() {
               categories={categories}
               products={products}
               groups={groups}
+              siteSettings={siteSettings}
               loading={loading}
               error={error}
               onInspect={setInspectProduct}
@@ -1269,13 +1410,24 @@ function AppShell() {
         />
         <Route
           path="/products"
-          element={<ProductsPage allGroups={groups} categories={categories} onInspect={setInspectProduct} />}
+          element={
+            <ProductsPage
+              allGroups={groups}
+              categories={categories}
+              siteSettings={siteSettings}
+              onInspect={setInspectProduct}
+            />
+          }
         />
-        <Route path="/product/:id" element={<ProductPage />} />
-        <Route path="/cart" element={<CartPage />} />
-        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/product/:id" element={<ProductPage siteSettings={siteSettings} />} />
+        <Route path="/cart" element={<CartPage siteSettings={siteSettings} />} />
+        <Route path="/checkout" element={<CheckoutPage company={company} siteSettings={siteSettings} />} />
         <Route path="/order-success" element={<SuccessPage />} />
         <Route path="/orders" element={<OrdersPage />} />
+        <Route
+          path="/admin"
+          element={<AdminPage siteSettings={siteSettings} onSettingsChange={setSiteSettings} />}
+        />
         <Route
           path="*"
           element={
@@ -1302,14 +1454,13 @@ function AppShell() {
             <Link to="/products">Catalogue</Link>
             <Link to="/orders">Orders</Link>
             <Link to="/cart">Bag</Link>
+            <Link to="/admin">Admin</Link>
             {socials.map(([label, url]) => (
               <a key={label} href={url} target="_blank" rel="noreferrer">{label}</a>
             ))}
           </div>
 
-          <small className="footer-note">
-            Live catalogue powered by SocioLedger APIs · Local SQLite demo checkout
-          </small>
+          <small className="footer-note">{siteSettings.footer_note}</small>
         </div>
       </footer>
 
@@ -1322,6 +1473,7 @@ function AppShell() {
 
       <QuickInspectModal
         product={inspectProduct}
+        siteSettings={siteSettings}
         onClose={() => setInspectProduct(null)}
         onAdd={(p) => add(p)}
       />

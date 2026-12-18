@@ -1656,3 +1656,258 @@ select {
     right: 16px;
   }
 }
+
+
+/* Payment Gateway & Admin CMS */
+.pay-methods {
+  display: grid;
+  gap: 10px;
+}
+
+.pay-method-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pay-method-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--outline-soft);
+  background: var(--bg-deep);
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+
+.pay-method-btn.selected {
+  border-color: var(--gold);
+  background: rgba(212, 162, 58, 0.14);
+  color: var(--gold);
+}
+
+.gateway-modal {
+  position: relative;
+  width: min(490px, 100%);
+  border-radius: var(--radius-lg);
+  border-color: var(--gold-border);
+  padding: 24px;
+}
+
+.gateway-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-right: 36px;
+  border-bottom: 1px solid var(--outline-soft);
+  padding-bottom: 14px;
+}
+
+.gateway-head h2 {
+  margin: 4px 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+}
+
+.gateway-amount {
+  text-align: right;
+}
+
+.gateway-amount small {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.gateway-amount strong {
+  font-size: 22px;
+}
+
+.gateway-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.gateway-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--outline-soft);
+  background: var(--surface-low);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.gateway-tabs button.active {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(212, 162, 58, 0.14);
+}
+
+.gateway-body {
+  display: grid;
+  gap: 14px;
+}
+
+.gateway-body label,
+.admin-fields label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.gateway-body input,
+.gateway-body select,
+.admin-fields input,
+.admin-fields textarea,
+.admin-order-controls select {
+  background: var(--bg-deep);
+  border: 1px solid var(--outline-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  outline: 0;
+  color: var(--ivory);
+}
+
+.gateway-body input:focus,
+.admin-fields input:focus,
+.admin-fields textarea:focus {
+  border-color: var(--gold);
+}
+
+.card-inputs {
+  display: grid;
+  gap: 10px;
+}
+
+.card-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.gateway-breakdown {
+  border-top: 1px solid var(--outline-soft);
+  border-bottom: 1px solid var(--outline-soft);
+  padding: 10px 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.gateway-breakdown div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.gateway-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-login {
+  max-width: 480px;
+  margin: 24px auto;
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  text-align: center;
+}
+
+.checkout-form.plain {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 16px 0 0;
+  text-align: left;
+}
+
+.admin-toast {
+  margin: 14px 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  border-color: var(--gold-border);
+  color: var(--gold);
+  font-size: 13px;
+}
+
+.admin-cms-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 20px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+.admin-card {
+  border-radius: var(--radius-lg);
+  padding: 22px;
+}
+
+.admin-card h3 {
+  margin: 0 0 14px;
+  font-family: var(--font-display);
+}
+
+.admin-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-fields textarea {
+  min-height: 72px;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.admin-order-right {
+  text-align: right;
+  display: grid;
+  gap: 4px;
+}
+
+.admin-order-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--outline-soft);
+}
+
+.admin-order-controls label {
+  display: grid;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 860px) {
+  .admin-cms-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .pay-method-grid,
+  .admin-order-controls {
+    grid-template-columns: 1fr;
+  }
+}
