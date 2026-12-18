@@ -25,15 +25,16 @@ import {
   Mail,
   MapPin,
   Minus,
+  Moon,
   Phone,
   Plus,
   ReceiptText,
-  Rotate3d,
   Search,
   ShieldCheck,
   ShoppingBag,
   Smartphone,
   Sparkles,
+  Sun,
   X,
 } from 'lucide-react';
 import {
@@ -45,8 +46,6 @@ import {
   getProducts,
   getSiteSettings,
 } from './api';
-import JewelStage3D from './components/JewelStage3D';
-import Tilt3DCard from './components/Tilt3DCard';
 import QuickInspectModal from './components/QuickInspectModal';
 import BagDrawer from './components/BagDrawer';
 import PaymentGatewayModal from './components/PaymentGatewayModal';
@@ -74,9 +73,9 @@ const DEFAULT_SETTINGS = {
   announcement_text: 'LIVE SOCIOLEDGER CATALOGUE',
   brand_subtitle: 'SOCIOLEDGER VAULT',
   hero_badge: 'SOCIOLEDGER LIVE VAULT',
-  hero_title_italic: 'Crafted in 3D precision.',
+  hero_title_italic: 'Fine Jewellery Collection.',
   hero_subtitle:
-    'Explore live designs directly from the SocioLedger vault — complete with verified gross, less, carat, and net weights plus 3D CAD assets.',
+    'Explore live designs directly from the SocioLedger vault — complete with verified gross, less, carat, and net weights.',
   hero_primary_cta: 'EXPLORE COLLECTION',
   hero_secondary_cta: 'FULL CATALOGUE',
   collection_eyebrow: 'LIVE CATALOGUE',
@@ -86,7 +85,7 @@ const DEFAULT_SETTINGS = {
   products_heading: 'Find your',
   products_heading_italic: 'forever piece.',
   products_subtitle:
-    'Filtered live from SocioLedger designs with full weight specifications and 3D CAD (.3dm) support.',
+    'Filtered live from SocioLedger designs with full weight specifications and CAD (.3dm) files.',
   footer_note: 'Live catalogue powered by SocioLedger APIs',
   gold_rate_per_gram: '0',
   making_charge_percent: '0',
@@ -186,7 +185,7 @@ function CartProvider({ children }) {
   );
 }
 
-function Header({ company, groups, siteSettings, mobileSearchOpen, setMobileSearchOpen }) {
+function Header({ company, groups, siteSettings, theme, onToggleTheme, mobileSearchOpen, setMobileSearchOpen }) {
   const { count, setDrawerOpen } = useCart();
   const [term, setTerm] = useState('');
   const navigate = useNavigate();
@@ -248,6 +247,16 @@ function Header({ company, groups, siteSettings, mobileSearchOpen, setMobileSear
 
             <button
               type="button"
+              className="icon-btn"
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to Light (White) theme' : 'Switch to Dark theme'}
+              title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+            >
+              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+
+            <button
+              type="button"
               className="icon-btn mobile-only"
               onClick={() => setMobileSearchOpen((v) => !v)}
               aria-label="Toggle Search"
@@ -297,25 +306,16 @@ function ProductCard({ product, siteSettings, onInspect }) {
   };
 
   return (
-    <Tilt3DCard className="product-card glass-panel">
+    <article className="product-card glass-panel">
       <div className="card-stage">
         <Link className="card-image-link" to={detailUrl}>
           <ProductImage src={imageOf(product)} fallbackSrc={iconOf(product)} alt={nameOf(product)} />
         </Link>
         {cadUrl && (
-          <a className="cad-badge" href={cadUrl} target="_blank" rel="noreferrer" title="Download 3D CAD (.3dm)">
-            <Box size={11} /> 3D CAD (.3dm)
+          <a className="cad-badge" href={cadUrl} target="_blank" rel="noreferrer" title="Download CAD (.3dm)">
+            <Box size={11} /> CAD (.3dm)
           </a>
         )}
-        <button
-          type="button"
-          className="quick-inspect-fab"
-          onClick={() => onInspect(product)}
-          aria-label={`Quick 3D inspect ${nameOf(product)}`}
-          title="Quick 3D Inspect"
-        >
-          <Rotate3d size={15} />
-        </button>
       </div>
 
       <div className="card-body">
@@ -363,11 +363,11 @@ function ProductCard({ product, siteSettings, onInspect }) {
             {addedFlash ? 'ADDED ✓' : 'ADD TO BAG'}
           </button>
           <button type="button" className="btn-outline" onClick={() => onInspect(product)}>
-            3D VIEW
+            QUICK VIEW
           </button>
         </div>
       </div>
-    </Tilt3DCard>
+    </article>
   );
 }
 
@@ -411,7 +411,7 @@ function StoreBento({ company, productCount, categoryCount }) {
         </div>
 
         <div className="bento-card glass-panel status-card">
-          <span className="pulse-dot" aria-hidden="true" />
+          <span className="status-dot" aria-hidden="true" />
           <div>
             <small>LIVE CHANNEL STATUS</small>
             <p className="gold-text">
@@ -447,6 +447,7 @@ function Home({ company, categories, products, groups, siteSettings, loading, er
   }, [products]);
 
   const cadCount = useMemo(() => products.filter((p) => Boolean(cadOf(p))).length, [products]);
+  const featured = products[0] || null;
 
   const visibleProducts = useMemo(() => {
     return products.filter((p) => {
@@ -459,11 +460,10 @@ function Home({ company, categories, products, groups, siteSettings, loading, er
   return (
     <main className="page-shell">
       <section className="hero-section">
-        <div className="hero-ambient" aria-hidden="true" />
         <div className="hero-grid">
           <div className="hero-copy">
             <span className="live-pill">
-              <span className="pulse-dot sm" />
+              <span className="status-dot sm" />
               {siteSettings.hero_badge}
             </span>
             <h1>
@@ -483,13 +483,32 @@ function Home({ company, categories, products, groups, siteSettings, loading, er
             </div>
           </div>
 
-          <div className="hero-stage-wrap glass-panel">
-            <div className="stage-glow" aria-hidden="true" />
-            <JewelStage3D className="hero-3d-canvas" />
-            <div className="stage-badge">
-              <Rotate3d size={14} />
-              <span>Interactive 3D • Drag or Move Cursor</span>
-            </div>
+          <div className="hero-featured glass-panel">
+            {featured ? (
+              <Link className="hero-featured-link" to={`/product/${encodeURIComponent(idOf(featured))}`}>
+                <div className="hero-featured-img">
+                  <ProductImage
+                    src={imageOf(featured)}
+                    fallbackSrc={iconOf(featured)}
+                    alt={nameOf(featured)}
+                  />
+                </div>
+                <div className="hero-featured-meta">
+                  <span className="group-tag">
+                    {groupOf(featured)} · {pick(featured, ['design_no'], '—')}
+                  </span>
+                  <strong>{nameOf(featured)}</strong>
+                  <span className="mono-sub">
+                    Gross {formatWeight(featured.gross_weight)} · Net {formatWeight(featured.net_weight)}
+                  </span>
+                </div>
+              </Link>
+            ) : (
+              <div className="hero-featured-empty">
+                <Sparkles size={34} />
+                <span>{loading ? 'Loading featured design…' : 'SocioLedger Live Catalogue'}</span>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -542,7 +561,7 @@ function Home({ company, categories, products, groups, siteSettings, loading, er
                 setCadOnly((v) => !v);
               }}
             >
-              3D CAD Ready ({cadCount})
+              CAD Ready ({cadCount})
             </button>
           )}
         </div>
@@ -715,7 +734,7 @@ function ProductsPage({ allGroups, categories, siteSettings, onInspect }) {
           className={`filter-pill ${cadOnly ? 'active' : ''}`}
           onClick={() => setCadOnly((v) => !v)}
         >
-          3D CAD (.3dm)
+          CAD (.3dm)
         </button>
       </div>
 
@@ -756,7 +775,6 @@ function ProductPage({ siteSettings }) {
   const { add, setDrawerOpen } = useCart();
   const [product, setProduct] = useState(null);
   const [activeImage, setActiveImage] = useState('');
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -806,35 +824,14 @@ function ProductPage({ siteSettings }) {
     ...extraEntries.map(([k, v]) => [k.replace(/_/g, ' '), typeof v === 'object' ? JSON.stringify(v) : String(v)]),
   ];
 
-  const handleMove = (e) => {
-    if (e.pointerType === 'touch') return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / rect.width - 0.5;
-    const py = (e.clientY - rect.top) / rect.height - 0.5;
-    setTilt({ rx: -py * 18, ry: px * 22 });
-  };
-
   return (
     <main className="page-shell inner-page">
       <Link className="back-link" to="/products">← Back to collection</Link>
 
       <div className="detail-layout">
         <div>
-          <div
-            className="detail-3d-stage glass-panel"
-            onPointerMove={handleMove}
-            onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
-          >
-            <div
-              className="inspect-3d-frame"
-              style={{ transform: `perspective(1200px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)` }}
-            >
-              <ProductImage src={activeImage || mainPhoto} fallbackSrc={iconPhoto} alt={nameOf(product)} />
-            </div>
-            <div className="stage-pill">
-              <Rotate3d size={14} />
-              <span>3D Perspective Preview</span>
-            </div>
+          <div className="detail-stage glass-panel">
+            <ProductImage src={activeImage || mainPhoto} fallbackSrc={iconPhoto} alt={nameOf(product)} />
           </div>
 
           {(mainPhoto || iconPhoto) && (
@@ -868,7 +865,7 @@ function ProductPage({ siteSettings }) {
             <span className="pill-gold">{groupOf(product) || 'Catalogue'}</span>
             {cadUrl && (
               <span className="pill-cad">
-                <Box size={12} /> 3D CAD (.3dm)
+                <Box size={12} /> CAD (.3dm)
               </span>
             )}
           </div>
@@ -905,7 +902,7 @@ function ProductPage({ siteSettings }) {
               </div>
             ))}
             <div>
-              <dt>3D / CAD File</dt>
+              <dt>CAD File</dt>
               <dd>
                 {cadUrl ? (
                   <a className="inline-gold-link" href={cadUrl} target="_blank" rel="noreferrer">
@@ -1352,7 +1349,15 @@ function AppShell() {
   const [error, setError] = useState('');
   const [inspectProduct, setInspectProduct] = useState(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [theme, setTheme] = useState(() => localStorage.getItem('sl-theme') || 'dark');
   const { add } = useCart();
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('sl-theme', theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', theme === 'light' ? '#ffffff' : '#141312');
+  }, [theme]);
 
   useEffect(() => {
     let active = true;
@@ -1388,6 +1393,8 @@ function AppShell() {
         company={company}
         groups={groups}
         siteSettings={siteSettings}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         mobileSearchOpen={mobileSearchOpen}
         setMobileSearchOpen={setMobileSearchOpen}
       />

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Box, Download, ExternalLink, Rotate3d, Sparkles, X } from 'lucide-react';
+import { Box, Download, ExternalLink, Sparkles, X } from 'lucide-react';
 import {
   cadOf,
   formatDate,
@@ -17,8 +17,6 @@ import {
 
 export default function QuickInspectModal({ product, siteSettings, onClose, onAdd }) {
   const [activeSrc, setActiveSrc] = useState('');
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
-  const [dragging, setDragging] = useState(false);
 
   const mainPhoto = pick(product, ['photo', 'image', 'image_url'], '');
   const iconPhoto = iconOf(product);
@@ -26,7 +24,6 @@ export default function QuickInspectModal({ product, siteSettings, onClose, onAd
   useEffect(() => {
     if (product) {
       setActiveSrc(imageOf(product));
-      setTilt({ rx: 0, ry: 0 });
     }
   }, [product]);
 
@@ -46,15 +43,6 @@ export default function QuickInspectModal({ product, siteSettings, onClose, onAd
     ([k, v]) => !KNOWN_PRODUCT_KEYS.has(k) && v !== null && v !== undefined && v !== ''
   );
 
-  const handleStageMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / rect.width - 0.5;
-    const py = (e.clientY - rect.top) / rect.height - 0.5;
-    if (dragging || e.pointerType === 'mouse') {
-      setTilt({ rx: -py * 24, ry: px * 28 });
-    }
-  };
-
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={nameOf(product)} onClick={onClose}>
       <div className="modal-panel glass-panel" onClick={(e) => e.stopPropagation()}>
@@ -64,32 +52,12 @@ export default function QuickInspectModal({ product, siteSettings, onClose, onAd
 
         <div className="modal-grid">
           <div className="modal-stage-col">
-            <div
-              className="inspect-3d-stage"
-              onPointerDown={() => setDragging(true)}
-              onPointerUp={() => setDragging(false)}
-              onPointerLeave={() => {
-                setDragging(false);
-                setTilt({ rx: 0, ry: 0 });
-              }}
-              onPointerMove={handleStageMove}
-            >
-              <div
-                className="inspect-3d-frame"
-                style={{
-                  transform: `perspective(1100px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-                }}
-              >
-                {activeSrc ? (
-                  <img src={activeSrc} alt={nameOf(product)} />
-                ) : (
-                  <Sparkles size={48} />
-                )}
-              </div>
-              <div className="stage-pill">
-                <Rotate3d size={14} />
-                <span>3D Tilt View • Move Cursor or Drag</span>
-              </div>
+            <div className="inspect-stage">
+              {activeSrc ? (
+                <img src={activeSrc} alt={nameOf(product)} />
+              ) : (
+                <Sparkles size={48} />
+              )}
             </div>
 
             {(mainPhoto || iconPhoto) && (
@@ -123,7 +91,7 @@ export default function QuickInspectModal({ product, siteSettings, onClose, onAd
               <span className="pill-gold">{groupOf(product) || 'Catalogue Item'}</span>
               {cadUrl && (
                 <span className="pill-cad">
-                  <Box size={12} /> 3D CAD (.3dm)
+                  <Box size={12} /> CAD (.3dm)
                 </span>
               )}
             </div>

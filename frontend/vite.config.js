@@ -23,14 +23,4 @@ export default defineConfig({
       },
     },
   },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          three: ['three'],
-          vendor: ['react', 'react-dom', 'react-router-dom', 'axios', 'lucide-react'],
-        },
-      },
-    },
-  },
 });
