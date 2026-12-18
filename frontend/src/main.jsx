@@ -1,168 +1,1340 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Minus, Plus, ShoppingBag, Search, Sparkles, Check } from 'lucide-react';
-import { getCategories, getCompany, getProduct, getProducts, placeOrder } from './api';
+import {
+  BrowserRouter,
+  Link,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
+import {
+  ArrowRight,
+  Box,
+  Check,
+  Download,
+  ExternalLink,
+  Gem,
+  Home as HomeIcon,
+  LayoutGrid,
+  Mail,
+  MapPin,
+  Minus,
+  Package,
+  Phone,
+  Plus,
+  ReceiptText,
+  Rotate3d,
+  Search,
+  ShoppingBag,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { getCategories, getCompany, getOrders, getProduct, getProducts, placeOrder } from './api';
+import JewelStage3D from './components/JewelStage3D';
+import Tilt3DCard from './components/Tilt3DCard';
+import QuickInspectModal from './components/QuickInspectModal';
+import BagDrawer from './components/BagDrawer';
+import {
+  cadOf,
+  formatDate,
+  formatPhone,
+  formatWeight,
+  groupOf,
+  iconOf,
+  idOf,
+  imageOf,
+  KNOWN_PRODUCT_KEYS,
+  nameOf,
+  pick,
+  priceLabel,
+  socialLinksOf,
+} from './utils/catalogue';
 import './style.css';
 
 const CartContext = createContext(null);
 const useCart = () => useContext(CartContext);
-const pick = (p, keys, fallback = '') => {
-  for (const key of keys) if (p?.[key] !== null && p?.[key] !== undefined && p?.[key] !== '') return p[key];
-  return fallback;
-};
-const idOf = p => String(pick(p, ['id', 'uuid', 'design_no'], 'unknown'));
-const nameOf = p => pick(p, ['item_name', 'name', 'design_name'], 'Jewellery design');
-const imageOf = p => pick(p, ['photo', 'image', 'image_url', 'icon_photo_url'], '');
-const groupOf = p => pick(p, ['item_group_name', 'category_name', 'group_name'], 'Fine Jewellery');
-const priceOf = p => pick(p, ['selling_price', 'sale_price', 'price', 'mrp', 'amount'], null);
-const priceLabel = p => priceOf(p) == null ? 'Price on request' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(priceOf(p)) || 0);
+
+function ProductImage({ src, fallbackSrc, alt }) {
+  const [currentSrc, setCurrentSrc] = useState(src || fallbackSrc || '');
+
+  useEffect(() => {
+    setCurrentSrc(src || fallbackSrc || '');
+  }, [src, fallbackSrc]);
+
+  if (!currentSrc) {
+    return (
+      <div className="image-empty">
+        <Sparkles size={30} />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={currentSrc}
+      alt={alt}
+      loading="lazy"
+      onError={() => {
+        if (fallbackSrc && currentSrc !== fallbackSrc) {
+          setCurrentSrc(fallbackSrc);
+        } else {
+          setCurrentSrc('');
+        }
+      }}
+    />
+  );
+}
 
 function CartProvider({ children }) {
   const [items, setItems] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('sl-cart') || '[]'); } catch { return []; }
+    try {
+      return JSON.parse(localStorage.getItem('sl-cart') || '[]');
+    } catch {
+      return [];
+    }
   });
-  useEffect(() => localStorage.setItem('sl-cart', JSON.stringify(items)), [items]);
-  const add = product => setItems(old => {
-    const id = idOf(product);
-    const found = old.find(item => item.id === id);
-    return found ? old.map(item => item.id === id ? { ...item, quantity: item.quantity + 1 } : item) : [...old, { id, product, quantity: 1 }];
-  });
-  const change = (id, delta) => setItems(old => old.map(item => item.id === id ? { ...item, quantity: Math.max(1, item.quantity + delta) } : item));
-  const remove = id => setItems(old => old.filter(item => item.id !== id));
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem('sl-cart', JSON.stringify(items));
+  }, [items]);
+
+  const add = (product) =>
+    setItems((old) => {
+      const id = idOf(product);
+      const found = old.find((item) => item.id === id);
+      return found
+        ? old.map((item) => (item.id === id ? { ...item, quantity: item.quantity + 1 } : item))
+        : [...old, { id, product, quantity: 1 }];
+    });
+
+  const change = (id, delta) =>
+    setItems((old) =>
+      old.map((item) => (item.id === id ? { ...item, quantity: Math.max(1, item.quantity + delta) } : item))
+    );
+
+  const remove = (id) => setItems((old) => old.filter((item) => item.id !== id));
   const clear = () => setItems([]);
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
-  return <CartContext.Provider value={{ items, add, change, remove, clear, count }}>{children}</CartContext.Provider>;
+
+  return (
+    <CartContext.Provider
+      value={{
+        items,
+        add,
+        change,
+        remove,
+        clear,
+        count,
+        drawerOpen,
+        setDrawerOpen,
+      }}
+    >
+      {children}
+      <BagDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        items={items}
+        count={count}
+        onChange={change}
+        onRemove={remove}
+      />
+    </CartContext.Provider>
+  );
 }
 
-function Header({ company }) {
-  const { count } = useCart();
+function Header({ company, groups, mobileSearchOpen, setMobileSearchOpen }) {
+  const { count, setDrawerOpen } = useCart();
   const [term, setTerm] = useState('');
   const navigate = useNavigate();
-  const submit = e => { e.preventDefault(); navigate(`/products?q=${encodeURIComponent(term)}`); };
-  return <header className="header">
-    <div className="topline">COMPLIMENTARY SHIPPING ON SELECT ORDERS · MADE WITH MEANING</div>
-    <div className="nav">
-      <nav><Link to="/products">SHOP ALL</Link><Link to="/products?group=RING">RINGS</Link><Link to="/products?group=NECKLACE">NECKLACES</Link></nav>
-      <Link className="brand" to="/">{company?.company_name || 'RAJ LAXMI'}<small>FINE JEWELLERY</small></Link>
-      <div className="actions"><form onSubmit={submit}><Search size={16}/><input value={term} onChange={e => setTerm(e.target.value)} placeholder="Search designs"/></form><Link to="/cart"><ShoppingBag size={18}/> BAG ({count})</Link></div>
-    </div>
-  </header>;
+  const phone = formatPhone(company);
+
+  const submit = (e) => {
+    e.preventDefault();
+    const cleaned = term.trim();
+    setMobileSearchOpen(false);
+    navigate(cleaned ? `/products?q=${encodeURIComponent(cleaned)}` : '/products');
+  };
+
+  return (
+    <header className="site-header">
+      <div className="announcement-bar">
+        <span>
+          LIVE SOCIOLEDGER CATALOGUE
+          {company?.company_name ? ` · ${company.company_name.toUpperCase()}` : ''}
+          {phone ? ` · ${phone}` : ''}
+        </span>
+      </div>
+
+      <div className="glass-nav">
+        <div className="nav-inner">
+          <Link className="brand-mark" to="/">
+            {company?.company_logo ? (
+              <img className="brand-logo" src={company.company_logo} alt={company.company_name || 'Store'} />
+            ) : (
+              <span className="brand-gem">
+                <Gem size={18} />
+              </span>
+            )}
+            <div>
+              <strong>{company?.company_name || 'Loading Store…'}</strong>
+              <small>SOCIOLEDGER VAULT</small>
+            </div>
+          </Link>
+
+          <nav className="desktop-nav" aria-label="Primary Navigation">
+            <Link to="/products">All Pieces</Link>
+            {groups.slice(0, 4).map((g) => (
+              <Link key={g} to={`/products?group=${encodeURIComponent(g)}`}>
+                {g}
+              </Link>
+            ))}
+            <Link to="/orders">Orders</Link>
+          </nav>
+
+          <div className="nav-actions">
+            <form className="desktop-search" onSubmit={submit}>
+              <Search size={15} />
+              <input
+                value={term}
+                onChange={(e) => setTerm(e.target.value)}
+                placeholder="Search design no. or item…"
+              />
+            </form>
+
+            <button
+              type="button"
+              className="icon-btn mobile-only"
+              onClick={() => setMobileSearchOpen((v) => !v)}
+              aria-label="Toggle Search"
+            >
+              {mobileSearchOpen ? <X size={19} /> : <Search size={19} />}
+            </button>
+
+            <button
+              type="button"
+              className="bag-trigger"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open Bag"
+            >
+              <ShoppingBag size={18} />
+              <span className="bag-badge">{count}</span>
+            </button>
+          </div>
+        </div>
+
+        {mobileSearchOpen && (
+          <form className="mobile-search-drawer" onSubmit={submit}>
+            <Search size={16} />
+            <input
+              autoFocus
+              value={term}
+              onChange={(e) => setTerm(e.target.value)}
+              placeholder="Search design no., item name, or group…"
+            />
+            <button type="submit" className="btn-gold-sm">GO</button>
+          </form>
+        )}
+      </div>
+    </header>
+  );
 }
 
-function ProductCard({ product }) {
+function ProductCard({ product, onInspect }) {
   const { add } = useCart();
-  return <article className="product-card">
-    <Link className="product-image" to={`/product/${encodeURIComponent(idOf(product))}`}>
-      {imageOf(product) ? <img src={imageOf(product)} alt={nameOf(product)} loading="lazy"/> : <Sparkles size={36}/>}
-    </Link>
-    <div className="product-meta"><div><small>{groupOf(product)}</small><Link to={`/product/${encodeURIComponent(idOf(product))}`}>{nameOf(product)}</Link><small>DESIGN {pick(product, ['design_no'], '—')}</small></div><span>{priceLabel(product)}</span></div>
-    <button className="small-button" onClick={() => add(product)}>ADD TO BAG</button>
-  </article>;
+  const [addedFlash, setAddedFlash] = useState(false);
+  const detailUrl = `/product/${encodeURIComponent(idOf(product))}`;
+  const cadUrl = cadOf(product);
+
+  const handleAdd = () => {
+    add(product);
+    setAddedFlash(true);
+    setTimeout(() => setAddedFlash(false), 950);
+  };
+
+  return (
+    <Tilt3DCard className="product-card glass-panel">
+      <div className="card-stage">
+        <Link className="card-image-link" to={detailUrl}>
+          <ProductImage src={imageOf(product)} fallbackSrc={iconOf(product)} alt={nameOf(product)} />
+        </Link>
+        {cadUrl && (
+          <a className="cad-badge" href={cadUrl} target="_blank" rel="noreferrer" title="Download 3D CAD (.3dm)">
+            <Box size={11} /> 3D CAD (.3dm)
+          </a>
+        )}
+        <button
+          type="button"
+          className="quick-inspect-fab"
+          onClick={() => onInspect(product)}
+          aria-label={`Quick 3D inspect ${nameOf(product)}`}
+          title="Quick 3D Inspect"
+        >
+          <Rotate3d size={15} />
+        </button>
+      </div>
+
+      <div className="card-body">
+        <div className="card-top-row">
+          <span className="group-tag">{groupOf(product) || 'Catalogue'}</span>
+          <span className="design-code">{pick(product, ['design_no'], '—')}</span>
+        </div>
+
+        <Link className="card-title" to={detailUrl}>
+          {nameOf(product)}
+        </Link>
+
+        <p className="card-price">{priceLabel(product)}</p>
+
+        <div className="weight-grid compact">
+          <div className="weight-cell">
+            <span>Gross Wt</span>
+            <b>{formatWeight(product.gross_weight)}</b>
+          </div>
+          <div className="weight-cell">
+            <span>Less Wt</span>
+            <b>{formatWeight(product.less_weight)}</b>
+          </div>
+          <div className="weight-cell">
+            <span>Carat</span>
+            <b className="gold-text">{formatWeight(product.carat_weight, 'ct')}</b>
+          </div>
+          <div className="weight-cell">
+            <span>Net Wt</span>
+            <b>{formatWeight(product.net_weight)}</b>
+          </div>
+        </div>
+
+        <div className="card-meta-foot">
+          <span>Added {formatDate(product.created_at)}</span>
+          {cadUrl && (
+            <a href={cadUrl} target="_blank" rel="noreferrer" className="inline-gold-link">
+              <Download size={12} /> .3DM
+            </a>
+          )}
+        </div>
+
+        <div className="card-cta-row">
+          <button type="button" className={`btn-gold ${addedFlash ? 'added' : ''}`} onClick={handleAdd}>
+            {addedFlash ? 'ADDED ✓' : 'ADD TO BAG'}
+          </button>
+          <button type="button" className="btn-outline" onClick={() => onInspect(product)}>
+            3D VIEW
+          </button>
+        </div>
+      </div>
+    </Tilt3DCard>
+  );
 }
 
-function Home({ company, categories, products }) {
-  return <main>
-    <section className="hero"><p className="eyebrow">THE ART OF EVERYDAY ELEGANCE</p><h1>Jewellery<br/><i>with a story.</i></h1><p>Thoughtfully crafted designs for the moments that become memories.</p><Link className="button dark" to="/products">EXPLORE THE COLLECTION <ArrowRight size={16}/></Link></section>
-    <section className="section"><p className="eyebrow">A LITTLE ABOUT US</p><h2>{company?.company_name || 'Raj Laxmi'} <i>— where craft meets character.</i></h2><p>{company?.company_address || 'Discover a considered collection of jewellery designs.'}</p></section>
-    <section className="section"><div className="section-heading"><div><p className="eyebrow">CURATED FOR YOU</p><h2>Explore the <i>collection</i></h2></div><Link to="/products">VIEW ALL DESIGNS →</Link></div>
-      <div className="chips">{categories.slice(0, 8).map(category => <Link key={category.id || category.uuid || category.name} to={`/products?q=${encodeURIComponent(category.name || '')}`}>{category.name}</Link>)}</div>
-      <div className="product-grid">{products.slice(0, 4).map(product => <ProductCard key={idOf(product)} product={product}/>)}</div>
+function StoreBento({ company, productCount, categoryCount }) {
+  const phone = formatPhone(company);
+  const socials = socialLinksOf(company);
+
+  return (
+    <section className="bento-section" id="showroom">
+      <div className="bento-grid">
+        <div className="bento-card glass-panel">
+          <MapPin size={18} className="gold-icon" />
+          <div>
+            <small>SHOWROOM ADDRESS</small>
+            <p>{company?.company_address || 'Loading address…'}</p>
+          </div>
+        </div>
+
+        <div className="bento-card glass-panel">
+          <Phone size={18} className="gold-icon" />
+          <div>
+            <small>DIRECT CONTACT</small>
+            <p className="mono">
+              {phone ? <a href={`tel:${phone.replace(/\s+/g, '')}`}>{phone}</a> : 'Not listed'}
+            </p>
+          </div>
+        </div>
+
+        <div className="bento-card glass-panel">
+          <Mail size={18} className="gold-icon" />
+          <div>
+            <small>EMAIL</small>
+            <p className="break-word">
+              {company?.company_email ? (
+                <a href={`mailto:${company.company_email}`}>{company.company_email}</a>
+              ) : (
+                'Not listed'
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="bento-card glass-panel status-card">
+          <span className="pulse-dot" aria-hidden="true" />
+          <div>
+            <small>LIVE CHANNEL STATUS</small>
+            <p className="gold-text">
+              {company?.id ? `SocioLedger (${company.id})` : 'SocioLedger Online'} · {productCount} Designs · {categoryCount} Categories
+            </p>
+            {socials.length > 0 && (
+              <div className="social-pills">
+                {socials.map(([label, url]) => (
+                  <a key={label} href={url} target="_blank" rel="noreferrer">
+                    {label}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </section>
-  </main>;
+  );
 }
 
-function ProductsPage() {
+function Home({ company, categories, products, groups, loading, error, onInspect }) {
+  const [selectedGroup, setSelectedGroup] = useState('ALL');
+  const [cadOnly, setCadOnly] = useState(false);
+
+  const groupCounts = useMemo(() => {
+    const map = {};
+    for (const p of products) {
+      const g = groupOf(p);
+      if (g) map[g] = (map[g] || 0) + 1;
+    }
+    return map;
+  }, [products]);
+
+  const cadCount = useMemo(() => products.filter((p) => Boolean(cadOf(p))).length, [products]);
+
+  const visibleProducts = useMemo(() => {
+    return products.filter((p) => {
+      if (cadOnly && !cadOf(p)) return false;
+      if (selectedGroup !== 'ALL' && groupOf(p) !== selectedGroup) return false;
+      return true;
+    });
+  }, [products, selectedGroup, cadOnly]);
+
+  return (
+    <main className="page-shell">
+      {/* Split Editorial Hero + Interactive 3D Three.js Jewel Stage */}
+      <section className="hero-section">
+        <div className="hero-ambient" aria-hidden="true" />
+        <div className="hero-grid">
+          <div className="hero-copy">
+            <span className="live-pill">
+              <span className="pulse-dot sm" />
+              SOCIOLEDGER LIVE VAULT
+            </span>
+            <h1>
+              {company?.company_name || 'Fine Jewellery'}
+              <br />
+              <i>Crafted in 3D precision.</i>
+            </h1>
+            <p className="hero-sub">
+              Explore live designs directly from the SocioLedger vault — complete with verified gross, less, carat, and net weights plus 3D CAD assets.
+            </p>
+
+            <div className="hero-cta-row">
+              <a className="btn-gold lg" href="#collection">
+                EXPLORE COLLECTION <ArrowRight size={16} />
+              </a>
+              <Link className="btn-outline lg" to="/products">
+                FULL CATALOGUE ({products.length})
+              </Link>
+            </div>
+          </div>
+
+          <div className="hero-stage-wrap glass-panel">
+            <div className="stage-glow" aria-hidden="true" />
+            <JewelStage3D className="hero-3d-canvas" />
+            <div className="stage-badge">
+              <Rotate3d size={14} />
+              <span>Interactive 3D • Drag or Move Cursor</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <StoreBento company={company} productCount={products.length} categoryCount={categories.length} />
+
+      {/* Live Item Groups, Categories & 3D Product Grid */}
+      <section className="collection-section" id="collection">
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">LIVE CATALOGUE</p>
+            <h2>Curated <i>Designs</i></h2>
+          </div>
+          <Link className="inline-gold-link" to="/products">
+            Open Full Filter View <ArrowRight size={14} />
+          </Link>
+        </div>
+
+        {/* Item-Group & CAD filter bar */}
+        <div className="chip-scroller" role="tablist" aria-label="Item Groups">
+          <button
+            type="button"
+            className={`filter-pill ${selectedGroup === 'ALL' && !cadOnly ? 'active' : ''}`}
+            onClick={() => {
+              setSelectedGroup('ALL');
+              setCadOnly(false);
+            }}
+          >
+            All Pieces ({products.length})
+          </button>
+          {groups.map((g) => (
+            <button
+              key={g}
+              type="button"
+              className={`filter-pill ${selectedGroup === g && !cadOnly ? 'active' : ''}`}
+              onClick={() => {
+                setCadOnly(false);
+                setSelectedGroup(g);
+              }}
+            >
+              {g} ({groupCounts[g] || 0})
+            </button>
+          ))}
+          {cadCount > 0 && (
+            <button
+              type="button"
+              className={`filter-pill ${cadOnly ? 'active' : ''}`}
+              onClick={() => {
+                setSelectedGroup('ALL');
+                setCadOnly((v) => !v);
+              }}
+            >
+              3D CAD Ready ({cadCount})
+            </button>
+          )}
+        </div>
+
+        {/* Live Categories from category/list/online */}
+        {categories.length > 0 && (
+          <div className="categories-block">
+            <small className="eyebrow">SOCIOLEDGER CATEGORIES ({categories.length})</small>
+            <div className="chip-scroller">
+              {categories.map((cat) => (
+                <Link
+                  key={cat.id || cat.name}
+                  className="category-chip"
+                  to={`/products?q=${encodeURIComponent(cat.name || '')}`}
+                >
+                  <span>{cat.name}</span>
+                  {cat.id !== undefined && <small className="mono">#{cat.id}</small>}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="state-box glass-panel">Loading live designs from SocioLedger…</div>
+        ) : error ? (
+          <div className="state-box glass-panel error-text">{error}</div>
+        ) : visibleProducts.length ? (
+          <div className="product-grid">
+            {visibleProducts.map((p) => (
+              <ProductCard key={idOf(p)} product={p} onInspect={onInspect} />
+            ))}
+          </div>
+        ) : (
+          <div className="state-box glass-panel">No designs matched the current filter.</div>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function ProductsPage({ allGroups, categories, onInspect }) {
   const [params, setParams] = useSearchParams();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [sortBy, setSortBy] = useState('featured');
+  const [cadOnly, setCadOnly] = useState(false);
+
   const q = params.get('q') || '';
   const group = params.get('group') || '';
+  const [searchInput, setSearchInput] = useState(q);
+
+  useEffect(() => {
+    setSearchInput(q);
+  }, [q]);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
-    getProducts({ q, group }).then(data => { if (active) { setProducts(data); setError(''); } })
+    getProducts({ q, group })
+      .then((data) => {
+        if (active) {
+          setProducts(data);
+          setError('');
+        }
+      })
       .catch(() => active && setError('Could not load the catalogue. Check the backend and try again.'))
       .finally(() => active && setLoading(false));
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [q, group]);
-  const groups = useMemo(() => [...new Set(products.map(groupOf))].filter(Boolean), [products]);
-  return <main className="page"><p className="eyebrow">THE RAJ LAXMI EDIT</p><h1>Find your <i>forever piece.</i></h1><p>Explore designs directly from the SocioLedger catalogue.</p>
-    <div className="filters"><button onClick={() => setParams(q ? { q } : {})}>ALL DESIGNS</button>{groups.map(g => <button key={g} className={g === group ? 'selected' : ''} onClick={() => setParams({ ...(q ? { q } : {}), group: g })}>{g}</button>)}</div>
-    {loading ? <p className="notice">Loading designs from SocioLedger…</p> : error ? <p className="error">{error}</p> : products.length ? <div className="product-grid">{products.map(product => <ProductCard key={idOf(product)} product={product}/>)}</div> : <p className="notice">No designs found. Try another search.</p>}
-  </main>;
+
+  const groups = useMemo(() => {
+    const local = [...new Set(products.map(groupOf))].filter(Boolean);
+    return [...new Set([...allGroups, ...local])];
+  }, [allGroups, products]);
+
+  const sortedProducts = useMemo(() => {
+    const base = cadOnly ? products.filter((p) => Boolean(cadOf(p))) : [...products];
+    if (sortBy === 'net-desc') {
+      return [...base].sort((a, b) => (parseFloat(b.net_weight) || 0) - (parseFloat(a.net_weight) || 0));
+    }
+    if (sortBy === 'gross-desc') {
+      return [...base].sort((a, b) => (parseFloat(b.gross_weight) || 0) - (parseFloat(a.gross_weight) || 0));
+    }
+    if (sortBy === 'newest') {
+      return [...base].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    }
+    return base;
+  }, [products, cadOnly, sortBy]);
+
+  const applySearch = (e) => {
+    e.preventDefault();
+    const next = {};
+    if (searchInput.trim()) next.q = searchInput.trim();
+    if (group) next.group = group;
+    setParams(next);
+  };
+
+  return (
+    <main className="page-shell inner-page">
+      <div className="inner-head">
+        <div>
+          <p className="eyebrow">SOCIOLEDGER LIVE CATALOGUE</p>
+          <h1>Find your <i>forever piece.</i></h1>
+          <p className="muted-copy">
+            Filtered live from SocioLedger designs with full weight specifications and 3D CAD (.3dm) support.
+          </p>
+        </div>
+
+        <div className="sort-wrap">
+          <label htmlFor="sort-select" className="eyebrow">SORT</label>
+          <select id="sort-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+            <option value="featured">Default Order</option>
+            <option value="net-desc">Net Weight: High to Low</option>
+            <option value="gross-desc">Gross Weight: High to Low</option>
+            <option value="newest">Newly Added</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="toolbar-row">
+        <form className="search-box glass-panel" onSubmit={applySearch}>
+          <Search size={16} />
+          <input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search by design no., item name, or group…"
+          />
+          <button type="submit" className="btn-gold-sm">SEARCH</button>
+        </form>
+        {(q || group || cadOnly) && (
+          <button
+            type="button"
+            className="btn-outline"
+            onClick={() => {
+              setCadOnly(false);
+              setParams({});
+            }}
+          >
+            CLEAR FILTERS
+          </button>
+        )}
+      </div>
+
+      <div className="chip-scroller">
+        <button
+          type="button"
+          className={`filter-pill ${!group && !cadOnly ? 'active' : ''}`}
+          onClick={() => {
+            setCadOnly(false);
+            setParams(q ? { q } : {});
+          }}
+        >
+          All Designs
+        </button>
+        {groups.map((g) => (
+          <button
+            key={g}
+            type="button"
+            className={`filter-pill ${g.toLowerCase() === group.toLowerCase() ? 'active' : ''}`}
+            onClick={() => setParams({ ...(q ? { q } : {}), group: g })}
+          >
+            {g}
+          </button>
+        ))}
+        <button
+          type="button"
+          className={`filter-pill ${cadOnly ? 'active' : ''}`}
+          onClick={() => setCadOnly((v) => !v)}
+        >
+          3D CAD (.3dm)
+        </button>
+      </div>
+
+      {!loading && !error && (
+        <p className="result-count">
+          Showing <span className="mono">{sortedProducts.length}</span> {sortedProducts.length === 1 ? 'design' : 'designs'}
+          {group ? ` in ${group}` : ''}
+          {q ? ` matching “${q}”` : ''}
+        </p>
+      )}
+
+      {loading ? (
+        <div className="state-box glass-panel">Loading designs from SocioLedger…</div>
+      ) : error ? (
+        <div className="state-box glass-panel error-text">{error}</div>
+      ) : sortedProducts.length ? (
+        <div className="product-grid">
+          {sortedProducts.map((p) => (
+            <ProductCard key={idOf(p)} product={p} onInspect={onInspect} />
+          ))}
+        </div>
+      ) : (
+        <div className="state-box glass-panel">
+          <p>No designs matched your filter.</p>
+          {categories.length > 0 && (
+            <p className="muted-copy">
+              Categories in SocioLedger: {categories.map((c) => c.name).join(' · ')}
+            </p>
+          )}
+        </div>
+      )}
+    </main>
+  );
 }
 
 function ProductPage() {
   const { id } = useParams();
-  const { add } = useCart();
+  const { add, setDrawerOpen } = useCart();
   const [product, setProduct] = useState(null);
+  const [activeImage, setActiveImage] = useState('');
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const [error, setError] = useState('');
-  useEffect(() => { getProduct(id).then(setProduct).catch(() => setError('Design not found.')); }, [id]);
-  if (error) return <main className="page"><p className="error">{error}</p><Link to="/products">Back to collection</Link></main>;
-  if (!product) return <main className="page"><p className="notice">Loading design…</p></main>;
-  return <main className="page detail"><div className="detail-image">{imageOf(product) ? <img src={imageOf(product)} alt={nameOf(product)}/> : <Sparkles/>}</div><div><p className="eyebrow">{groupOf(product)} · {pick(product, ['design_no'], 'DESIGN')}</p><h1>{nameOf(product)}</h1><h3>{priceLabel(product)}</h3><p>Connect with the store for availability, pricing and customisation details.</p><button className="button dark" onClick={() => add(product)}>ADD TO BAG</button><dl>{[['Gross weight', 'gross_weight'], ['Less weight', 'less_weight'], ['Carat weight', 'carat_weight'], ['Net weight', 'net_weight']].map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{pick(product, [key], '—')}</dd></div>)}</dl></div></main>;
+
+  useEffect(() => {
+    setProduct(null);
+    setError('');
+    getProduct(id)
+      .then((data) => {
+        setProduct(data);
+        setActiveImage(imageOf(data));
+      })
+      .catch(() => setError('Design not found.'));
+  }, [id]);
+
+  if (error) {
+    return (
+      <main className="page-shell inner-page">
+        <div className="state-box glass-panel error-text">{error}</div>
+        <Link className="btn-outline" to="/products">Back to collection</Link>
+      </main>
+    );
+  }
+  if (!product) {
+    return (
+      <main className="page-shell inner-page">
+        <div className="state-box glass-panel">Loading design details…</div>
+      </main>
+    );
+  }
+
+  const mainPhoto = pick(product, ['photo', 'image', 'image_url'], '');
+  const iconPhoto = iconOf(product);
+  const cadUrl = cadOf(product);
+  const extraEntries = Object.entries(product).filter(
+    ([key, val]) => !KNOWN_PRODUCT_KEYS.has(key) && val !== null && val !== undefined && val !== ''
+  );
+
+  const specs = [
+    ['Design ID', product.id || '—'],
+    ['Design No', pick(product, ['design_no'], '—')],
+    ['Item Name', nameOf(product)],
+    ['Item Group', groupOf(product) || '—'],
+    ['Gross Weight', formatWeight(product.gross_weight)],
+    ['Less Weight', formatWeight(product.less_weight)],
+    ['Carat Weight', formatWeight(product.carat_weight, 'ct')],
+    ['Net Weight', formatWeight(product.net_weight)],
+    ['Created At', formatDate(product.created_at)],
+    ...extraEntries.map(([k, v]) => [k.replace(/_/g, ' '), typeof v === 'object' ? JSON.stringify(v) : String(v)]),
+  ];
+
+  const handleMove = (e) => {
+    if (e.pointerType === 'touch') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ rx: -py * 18, ry: px * 22 });
+  };
+
+  return (
+    <main className="page-shell inner-page">
+      <Link className="back-link" to="/products">← Back to collection</Link>
+
+      <div className="detail-layout">
+        <div>
+          <div
+            className="detail-3d-stage glass-panel"
+            onPointerMove={handleMove}
+            onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
+          >
+            <div
+              className="inspect-3d-frame"
+              style={{ transform: `perspective(1200px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)` }}
+            >
+              <ProductImage src={activeImage || mainPhoto} fallbackSrc={iconPhoto} alt={nameOf(product)} />
+            </div>
+            <div className="stage-pill">
+              <Rotate3d size={14} />
+              <span>3D Perspective Preview</span>
+            </div>
+          </div>
+
+          {(mainPhoto || iconPhoto) && (
+            <div className="thumb-strip">
+              {mainPhoto && (
+                <button
+                  type="button"
+                  className={activeImage === mainPhoto ? 'thumb selected' : 'thumb'}
+                  onClick={() => setActiveImage(mainPhoto)}
+                >
+                  <img src={mainPhoto} alt="Full design" />
+                  <span>Full Photo</span>
+                </button>
+              )}
+              {iconPhoto && (
+                <button
+                  type="button"
+                  className={activeImage === iconPhoto ? 'thumb selected' : 'thumb'}
+                  onClick={() => setActiveImage(iconPhoto)}
+                >
+                  <img src={iconPhoto} alt="Icon thumbnail" />
+                  <span>Icon Preview</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="detail-panel glass-panel">
+          <div className="badge-row">
+            <span className="pill-gold">{groupOf(product) || 'Catalogue'}</span>
+            {cadUrl && (
+              <span className="pill-cad">
+                <Box size={12} /> 3D CAD (.3dm)
+              </span>
+            )}
+          </div>
+          <p className="mono-id">DESIGN {pick(product, ['design_no'], '—')}</p>
+          <h1>{nameOf(product)}</h1>
+          <h3 className="modal-price">{priceLabel(product)}</h3>
+          <p className="muted-copy">
+            Live specifications retrieved from SocioLedger. Contact the store for current gold rate valuation and custom sizing.
+          </p>
+
+          <div className="detail-actions">
+            <button
+              type="button"
+              className="btn-gold lg"
+              onClick={() => {
+                add(product);
+                setDrawerOpen(true);
+              }}
+            >
+              ADD TO BAG
+            </button>
+            {cadUrl && (
+              <a className="btn-outline lg" href={cadUrl} target="_blank" rel="noreferrer">
+                <Download size={16} /> DOWNLOAD .3DM CAD
+              </a>
+            )}
+          </div>
+
+          <dl className="spec-list">
+            {specs.map(([label, val]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{val}</dd>
+              </div>
+            ))}
+            <div>
+              <dt>3D / CAD File</dt>
+              <dd>
+                {cadUrl ? (
+                  <a className="inline-gold-link" href={cadUrl} target="_blank" rel="noreferrer">
+                    Open / Download (.3dm) <ExternalLink size={12} />
+                  </a>
+                ) : (
+                  'Not available'
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Photo URL</dt>
+              <dd>
+                {mainPhoto ? (
+                  <a className="inline-gold-link" href={mainPhoto} target="_blank" rel="noreferrer">
+                    Open Full Photo <ExternalLink size={12} />
+                  </a>
+                ) : (
+                  '—'
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Icon Photo URL</dt>
+              <dd>
+                {iconPhoto ? (
+                  <a className="inline-gold-link" href={iconPhoto} target="_blank" rel="noreferrer">
+                    Open Icon Image <ExternalLink size={12} />
+                  </a>
+                ) : (
+                  '—'
+                )}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </main>
+  );
 }
 
 function CartPage() {
   const { items, change, remove, count } = useCart();
   const navigate = useNavigate();
-  return <main className="page"><p className="eyebrow">YOUR SELECTION</p><h1>Your <i>bag.</i> ({count} items)</h1>
-    {!items.length ? <p className="notice">Your bag is empty. <Link to="/products">Explore designs</Link></p> : <div className="cart-layout"><div>{items.map(({ id, product, quantity }) => <div className="cart-row" key={id}><div>{imageOf(product) && <img src={imageOf(product)} alt=""/>}</div><section><b>{nameOf(product)}</b><small>{pick(product, ['design_no'], '')}</small><div className="quantity"><button onClick={() => change(id, -1)} aria-label="Decrease"><Minus size={14}/></button>{quantity}<button onClick={() => change(id, 1)} aria-label="Increase"><Plus size={14}/></button></div></section><button className="remove" onClick={() => remove(id)}>REMOVE</button></div>)}</div><aside className="summary"><h3>ORDER SUMMARY</h3><p>{count} items</p><p>Pricing and availability are confirmed by the store.</p><button className="button dark" onClick={() => navigate('/checkout')}>CONTINUE TO CHECKOUT</button></aside></div>}
-  </main>;
+
+  const totalNet = items.reduce((sum, i) => sum + (parseFloat(i.product?.net_weight) || 0) * i.quantity, 0);
+  const totalGross = items.reduce((sum, i) => sum + (parseFloat(i.product?.gross_weight) || 0) * i.quantity, 0);
+
+  return (
+    <main className="page-shell inner-page">
+      <p className="eyebrow">YOUR SELECTION</p>
+      <h1>Your <i>bag.</i> ({count})</h1>
+
+      {!items.length ? (
+        <div className="state-box glass-panel">
+          <p>Your bag is empty.</p>
+          <Link className="btn-gold" to="/products">EXPLORE DESIGNS</Link>
+        </div>
+      ) : (
+        <div className="cart-layout">
+          <div className="cart-list">
+            {items.map(({ id, product, quantity }) => (
+              <div className="cart-row glass-panel" key={id}>
+                <div className="cart-thumb">
+                  <ProductImage src={imageOf(product)} fallbackSrc={iconOf(product)} alt={nameOf(product)} />
+                </div>
+                <div className="cart-info">
+                  <small>{groupOf(product) || 'Catalogue'} · DESIGN {pick(product, ['design_no'], '—')}</small>
+                  <b>{nameOf(product)}</b>
+                  <span className="mono-sub">
+                    Gross {formatWeight(product.gross_weight)} · Net {formatWeight(product.net_weight)}
+                  </span>
+                  <div className="qty-bar">
+                    <button type="button" onClick={() => change(id, -1)} aria-label="Decrease">
+                      <Minus size={13} />
+                    </button>
+                    <span className="mono">{quantity}</span>
+                    <button type="button" onClick={() => change(id, 1)} aria-label="Increase">
+                      <Plus size={13} />
+                    </button>
+                  </div>
+                </div>
+                <button type="button" className="btn-outline sm" onClick={() => remove(id)}>REMOVE</button>
+              </div>
+            ))}
+          </div>
+
+          <aside className="summary-card glass-panel">
+            <h3>ORDER SUMMARY</h3>
+            <div className="summary-rows">
+              <div><span>Selected Pieces</span><b className="mono">{count}</b></div>
+              <div><span>Total Gross Weight</span><b className="mono">{totalGross.toFixed(3)} g</b></div>
+              <div><span>Total Net Weight</span><b className="mono gold-text">{totalNet.toFixed(3)} g</b></div>
+            </div>
+            <p className="muted-copy">Final pricing and availability are confirmed directly by the store.</p>
+            <button type="button" className="btn-gold full-w" onClick={() => navigate('/checkout')}>
+              CONTINUE TO CHECKOUT
+            </button>
+          </aside>
+        </div>
+      )}
+    </main>
+  );
 }
 
 function CheckoutPage() {
   const { items, clear } = useCart();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ customer_name: '', email: '', phone: '', address: '' });
+  const [form, setForm] = useState({
+    customer_name: '',
+    email: localStorage.getItem('sl-last-email') || '',
+    phone: '',
+    address: '',
+  });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const update = e => setForm(old => ({ ...old, [e.target.name]: e.target.value }));
-  const submit = async e => {
-    e.preventDefault(); setBusy(true); setError('');
+
+  const update = (e) => setForm((old) => ({ ...old, [e.target.name]: e.target.value }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
     try {
-      const order = await placeOrder({ ...form, items: items.map(({ id, product, quantity }) => ({ product_id: id, design_no: String(pick(product, ['design_no'])), item_name: nameOf(product), photo: imageOf(product), quantity })) });
-      clear(); navigate('/order-success', { state: { order } });
-    } catch (err) { setError(err.response?.data?.detail || 'Could not place demo order. Please try again.'); }
-    finally { setBusy(false); }
+      const order = await placeOrder({
+        ...form,
+        items: items.map(({ id, product, quantity }) => ({
+          product_id: id,
+          design_no: String(pick(product, ['design_no'])),
+          item_name: nameOf(product),
+          photo: imageOf(product),
+          quantity,
+        })),
+      });
+      localStorage.setItem('sl-last-email', form.email);
+      clear();
+      navigate('/order-success', { state: { order } });
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setError(
+        Array.isArray(detail)
+          ? detail.map((d) => d.msg).join(', ')
+          : detail || 'Could not place demo order. Please try again.'
+      );
+    } finally {
+      setBusy(false);
+    }
   };
-  if (!items.length) return <main className="page"><p className="notice">Your bag is empty. <Link to="/products">Browse designs</Link></p></main>;
-  return <main className="page"><p className="eyebrow">DEMO CHECKOUT · NO PAYMENT</p><h1>Complete your <i>details.</i></h1><form className="checkout" onSubmit={submit}>
-    <label>Full name<input required name="customer_name" value={form.customer_name} onChange={update}/></label>
-    <label>Email<input required type="email" name="email" value={form.email} onChange={update}/></label>
-    <label>Phone<input required name="phone" value={form.phone} onChange={update}/></label>
-    <label>Delivery address<textarea required minLength="8" name="address" value={form.address} onChange={update}/></label>
-    {error && <p className="error">{String(error)}</p>}<button disabled={busy} className="button dark">{busy ? 'PLACING ORDER…' : 'PLACE DEMO ORDER'}</button>
-    <p className="notice">This creates a local demo order. No payment is collected.</p>
-  </form></main>;
+
+  if (!items.length) {
+    return (
+      <main className="page-shell inner-page">
+        <div className="state-box glass-panel">
+          <p>Your bag is empty.</p>
+          <Link className="btn-gold" to="/products">BROWSE DESIGNS</Link>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="page-shell inner-page">
+      <p className="eyebrow">DEMO CHECKOUT · NO PAYMENT</p>
+      <h1>Complete your <i>details.</i></h1>
+      <form className="checkout-form glass-panel" onSubmit={submit}>
+        <label>
+          Full name
+          <input required minLength="2" name="customer_name" value={form.customer_name} onChange={update} />
+        </label>
+        <label>
+          Email
+          <input required type="email" name="email" value={form.email} onChange={update} />
+        </label>
+        <label>
+          Phone
+          <input required minLength="7" name="phone" value={form.phone} onChange={update} />
+        </label>
+        <label>
+          Delivery address
+          <textarea required minLength="8" name="address" value={form.address} onChange={update} />
+        </label>
+        {error && <p className="error-text">{String(error)}</p>}
+        <button disabled={busy} className="btn-gold lg">
+          {busy ? 'PLACING ORDER…' : 'PLACE DEMO ORDER'}
+        </button>
+        <p className="muted-copy">Saves a local demo order in SQLite. No online payment is collected.</p>
+      </form>
+    </main>
+  );
 }
 
 function SuccessPage() {
-  const locationState = window.history.state?.usr;
-  const order = locationState?.order;
-  return <main className="page success"><Check size={40}/><p className="eyebrow">THANK YOU</p><h1>Your request is with us.</h1><p>Your demo order was saved.</p>{order && <h3>Order reference: {order.order_number}</h3>}<Link to="/products">Continue exploring</Link></main>;
+  const { state } = useLocation();
+  const order = state?.order;
+
+  return (
+    <main className="page-shell inner-page success-page">
+      <div className="success-box glass-panel">
+        <div className="success-icon">
+          <Check size={32} />
+        </div>
+        <p className="eyebrow">THANK YOU</p>
+        <h1>Your request is with us.</h1>
+        <p className="muted-copy">Your demo order was saved locally.</p>
+        {order && (
+          <div className="order-summary-box">
+            <h3>Order Reference: <span className="mono gold-text">{order.order_number}</span></h3>
+            <p>{order.status} · Total items: {order.total_items}</p>
+            {order.customer_name && <p>{order.customer_name} ({order.email}) · {order.phone}</p>}
+            {order.address && <p>{order.address}</p>}
+            {Array.isArray(order.items) && order.items.length > 0 && (
+              <ul>
+                {order.items.map((item, idx) => (
+                  <li key={idx}>{item.item_name} ({item.design_no || item.product_id}) × {item.quantity}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        <div className="hero-cta-row center">
+          <Link className="btn-gold" to="/products">CONTINUE EXPLORING</Link>
+          <Link className="btn-outline" to="/orders">VIEW ORDER HISTORY</Link>
+        </div>
+      </div>
+    </main>
+  );
 }
 
-function App() {
+function OrdersPage() {
+  const [email, setEmail] = useState(() => localStorage.getItem('sl-last-email') || '');
+  const [orders, setOrders] = useState([]);
+  const [searched, setSearched] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const fetchOrders = async (targetEmail) => {
+    if (!targetEmail.trim()) return;
+    setLoading(true);
+    setError('');
+    try {
+      const data = await getOrders(targetEmail.trim());
+      setOrders(data);
+      setSearched(true);
+      localStorage.setItem('sl-last-email', targetEmail.trim());
+    } catch {
+      setError('Could not fetch orders. Please enter a valid email.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (email) fetchOrders(email);
+  }, []);
+
+  const submit = (e) => {
+    e.preventDefault();
+    fetchOrders(email);
+  };
+
+  return (
+    <main className="page-shell inner-page">
+      <p className="eyebrow">DEMO ORDER HISTORY</p>
+      <h1>Your <i>orders.</i></h1>
+      <p className="muted-copy">Look up demo orders saved in SQLite by checkout email.</p>
+
+      <form className="search-box glass-panel" onSubmit={submit}>
+        <Mail size={16} />
+        <input
+          type="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="Enter checkout email address…"
+        />
+        <button type="submit" className="btn-gold-sm">FIND ORDERS</button>
+      </form>
+
+      {loading && <div className="state-box glass-panel">Looking up orders…</div>}
+      {error && <div className="state-box glass-panel error-text">{error}</div>}
+      {!loading && searched && !orders.length && (
+        <div className="state-box glass-panel">No orders found for {email}.</div>
+      )}
+
+      <div className="orders-list">
+        {orders.map((order) => (
+          <article className="order-card glass-panel" key={order.id}>
+            <div className="order-head">
+              <div>
+                <small className="eyebrow">{order.status}</small>
+                <h3 className="mono">{order.order_number}</h3>
+              </div>
+              <span className="muted-copy">{formatDate(order.created_at)}</span>
+            </div>
+            <p>{order.customer_name} · {order.email}{order.phone ? ` · ${order.phone}` : ''}</p>
+            {order.address && <p className="muted-copy">{order.address}</p>}
+            <ul>
+              {order.items.map((item, idx) => (
+                <li key={idx}>
+                  {item.item_name} — Design <span className="mono">{item.design_no || '—'}</span> × {item.quantity}
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </div>
+    </main>
+  );
+}
+
+function MobileBottomNav({ onSearchClick }) {
+  const { pathname } = useLocation();
+  const { count, setDrawerOpen } = useCart();
+
+  return (
+    <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
+      <Link to="/" className={pathname === '/' ? 'active' : ''}>
+        <HomeIcon size={19} />
+        <span>Home</span>
+      </Link>
+      <Link to="/products" className={pathname.startsWith('/product') ? 'active' : ''}>
+        <LayoutGrid size={19} />
+        <span>Catalogue</span>
+      </Link>
+      <button type="button" onClick={onSearchClick}>
+        <Search size={19} />
+        <span>Search</span>
+      </button>
+      <Link to="/orders" className={pathname === '/orders' ? 'active' : ''}>
+        <ReceiptText size={19} />
+        <span>Orders</span>
+      </Link>
+      <button type="button" className="bag-nav-btn" onClick={() => setDrawerOpen(true)}>
+        <ShoppingBag size={19} />
+        {count > 0 && <span className="bottom-badge">{count}</span>}
+        <span>Bag</span>
+      </button>
+    </nav>
+  );
+}
+
+function AppShell() {
   const [company, setCompany] = useState(null);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [inspectProduct, setInspectProduct] = useState(null);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const { add } = useCart();
+
   useEffect(() => {
-    getCompany().then(setCompany).catch(() => {});
-    getCategories().then(setCategories).catch(() => {});
-    getProducts().then(setProducts).catch(() => {});
+    let active = true;
+    Promise.allSettled([getCompany(), getCategories(), getProducts()]).then(([compRes, catRes, prodRes]) => {
+      if (!active) return;
+      if (compRes.status === 'fulfilled') setCompany(compRes.value);
+      if (catRes.status === 'fulfilled') setCategories(catRes.value);
+      if (prodRes.status === 'fulfilled') {
+        setProducts(prodRes.value);
+        setError('');
+      } else {
+        setError('Unable to reach backend /api/products. Start the FastAPI server and refresh.');
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
-  return <CartProvider><Header company={company}/><Routes>
-    <Route path="/" element={<Home company={company} categories={categories} products={products}/>}/>
-    <Route path="/products" element={<ProductsPage/>}/>
-    <Route path="/product/:id" element={<ProductPage/>}/>
-    <Route path="/cart" element={<CartPage/>}/>
-    <Route path="/checkout" element={<CheckoutPage/>}/>
-    <Route path="/order-success" element={<SuccessPage/>}/>
-    <Route path="*" element={<main className="page"><h1>Page not found</h1><Link to="/">Return home</Link></main>}/>
-  </Routes><footer className="footer"><b>{company?.company_name || 'RAJ LAXMI'}</b><span>{company?.company_address || ''}</span><span>{company?.company_contact_number || ''}</span><span>{company?.company_email || ''}</span><small>Catalogue powered by SocioLedger · Demo checkout only</small></footer></CartProvider>;
+
+  const groups = useMemo(() => [...new Set(products.map(groupOf))].filter(Boolean), [products]);
+  const phone = formatPhone(company);
+  const socials = socialLinksOf(company);
+
+  return (
+    <>
+      <Header
+        company={company}
+        groups={groups}
+        mobileSearchOpen={mobileSearchOpen}
+        setMobileSearchOpen={setMobileSearchOpen}
+      />
+
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <Home
+              company={company}
+              categories={categories}
+              products={products}
+              groups={groups}
+              loading={loading}
+              error={error}
+              onInspect={setInspectProduct}
+            />
+          }
+        />
+        <Route
+          path="/products"
+          element={<ProductsPage allGroups={groups} categories={categories} onInspect={setInspectProduct} />}
+        />
+        <Route path="/product/:id" element={<ProductPage />} />
+        <Route path="/cart" element={<CartPage />} />
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/order-success" element={<SuccessPage />} />
+        <Route path="/orders" element={<OrdersPage />} />
+        <Route
+          path="*"
+          element={
+            <main className="page-shell inner-page">
+              <h1>Page not found</h1>
+              <Link className="btn-gold" to="/">RETURN HOME</Link>
+            </main>
+          }
+        />
+      </Routes>
+
+      <footer className="site-footer">
+        <div className="footer-inner">
+          <div>
+            <strong>{company?.company_name || 'SocioLedger Store'}</strong>
+            {company?.company_address && <p>{company.company_address}</p>}
+            <p className="footer-contact">
+              {phone && <span>{phone}</span>}
+              {company?.company_email && <span>{company.company_email}</span>}
+            </p>
+          </div>
+
+          <div className="footer-links">
+            <Link to="/products">Catalogue</Link>
+            <Link to="/orders">Orders</Link>
+            <Link to="/cart">Bag</Link>
+            {socials.map(([label, url]) => (
+              <a key={label} href={url} target="_blank" rel="noreferrer">{label}</a>
+            ))}
+          </div>
+
+          <small className="footer-note">
+            Live catalogue powered by SocioLedger APIs · Local SQLite demo checkout
+          </small>
+        </div>
+      </footer>
+
+      <MobileBottomNav
+        onSearchClick={() => {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          setMobileSearchOpen(true);
+        }}
+      />
+
+      <QuickInspectModal
+        product={inspectProduct}
+        onClose={() => setInspectProduct(null)}
+        onAdd={(p) => add(p)}
+      />
+    </>
+  );
 }
 
-createRoot(document.getElementById('root')).render(<React.StrictMode><BrowserRouter><App/></BrowserRouter></React.StrictMode>);
+createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <BrowserRouter>
+      <CartProvider>
+        <AppShell />
+      </CartProvider>
+    </BrowserRouter>
+  </React.StrictMode>
+);

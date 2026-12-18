@@ -36,16 +36,23 @@ async def products(q: str = Query(default="", max_length=100), category: str = "
     rows = await client.designs()
     def value(row, *keys):
         return next((str(row[k]) for k in keys if row.get(k) is not None), "")
+    q_norm = q.strip().lower()
+    cat_norm = category.strip().lower()
+    group_norm = group.strip().lower()
     filtered = []
     for row in rows:
         if not isinstance(row, dict):
             continue
-        searchable = " ".join(value(row, "design_no", "item_name", "item_group_name", "name").split() for _ in [0]).lower()
-        if q.lower() not in searchable:
+        searchable = " ".join(
+            str(row[k])
+            for k in ("design_no", "item_name", "item_group_name", "name", "category_name")
+            if row.get(k) is not None
+        ).lower()
+        if q_norm and q_norm not in searchable:
             continue
-        if category and category.lower() not in searchable:
+        if cat_norm and cat_norm not in searchable:
             continue
-        if group and group.lower() not in value(row, "item_group_name").lower():
+        if group_norm and group_norm not in value(row, "item_group_name", "category_name", "group_name").lower():
             continue
         filtered.append(row)
     return {"data": filtered, "total": len(filtered)}
@@ -68,14 +75,20 @@ async def create_order(payload: OrderCreate, db: Session = Depends(get_db)):
     db.add(order)
     db.commit()
     db.refresh(order)
-    return {"id": order.id, "order_number": order.order_number, "status": order.status,
-            "total_items": order.total_items, "created_at": order.created_at.isoformat()}
+    return {"id": order.id, "order_number": order.order_number, "customer_name": order.customer_name,
+            "email": order.email, "phone": order.phone, "address": order.address,
+            "status": order.status, "total_items": order.total_items,
+            "created_at": order.created_at.isoformat(),
+            "items": [{"product_id": i.product_id, "design_no": i.design_no, "item_name": i.item_name,
+                       "photo": i.photo, "quantity": i.quantity} for i in order.items]}
 
 @app.get("/api/orders")
 async def list_orders(email: str = Query(min_length=5, max_length=160), db: Session = Depends(get_db)):
     orders = db.query(Order).filter(Order.email == email).order_by(Order.created_at.desc()).all()
     return {"data": [{"id": o.id, "order_number": o.order_number, "customer_name": o.customer_name,
-                      "email": o.email, "status": o.status, "total_items": o.total_items,
+                      "email": o.email, "phone": o.phone, "address": o.address,
+                      "status": o.status, "total_items": o.total_items,
                       "created_at": o.created_at.isoformat(),
-                      "items": [{"design_no": i.design_no, "item_name": i.item_name, "quantity": i.quantity} for i in o.items]}
+                      "items": [{"product_id": i.product_id, "design_no": i.design_no,
+                                 "item_name": i.item_name, "photo": i.photo, "quantity": i.quantity} for i in o.items]}
                      for o in orders]}
