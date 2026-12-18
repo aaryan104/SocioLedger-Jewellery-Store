@@ -1827,3 +1827,208 @@ select {
     right: 16px;
   }
 }
+
+
+/* 5-Tier Admin RBAC & Home Page Image Picker */
+.role-quick-fill {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--outline-soft);
+  text-align: left;
+}
+
+.quick-accounts {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.quick-account-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--outline-soft);
+  background: var(--bg-deep);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.quick-account-btn:hover {
+  border-color: var(--gold);
+}
+
+.quick-account-btn span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.admin-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: 12px;
+}
+
+.admin-fields select {
+  background: var(--bg-deep);
+  border: 1px solid var(--outline-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  color: var(--ivory);
+  outline: 0;
+}
+
+.home-picker-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--outline-soft);
+}
+
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.picker-card {
+  border: 1px solid var(--outline-soft);
+  background: var(--bg-deep);
+  border-radius: var(--radius-md);
+  padding: 8px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.picker-card.selected {
+  border-color: var(--gold);
+  background: rgba(212, 162, 58, 0.12);
+}
+
+.picker-thumb {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--stage-bg);
+  display: grid;
+  place-items: center;
+}
+
+.picker-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.picker-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--gold-container);
+  color: var(--on-gold);
+  display: grid;
+  place-items: center;
+}
+
+.picker-meta {
+  display: grid;
+  gap: 2px;
+}
+
+.picker-meta small {
+  font-size: 10px;
+  color: var(--gold);
+}
+
+.picker-meta b {
+  font-size: 13px;
+  color: var(--ivory);
+}
+
+.picker-meta span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.role-legend {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--outline-soft);
+}
+
+.role-legend-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.role-legend-item small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.users-list {
+  display: grid;
+  gap: 10px;
+}
+
+.user-row {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--outline-soft);
+  background: var(--bg-deep);
+  display: grid;
+  gap: 10px;
+}
+
+.user-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.user-row-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.user-row-controls select {
+  flex: 1;
+  min-width: 170px;
+  background: var(--surface-low);
+  border: 1px solid var(--outline-soft);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .admin-two-col {
+    grid-template-columns: 1fr;
+  }
+  .picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

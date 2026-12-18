@@ -25,7 +25,21 @@ class PaymentVerifyIn(BaseModel):
     status: str = Field(default="paid", max_length=32)
 
 class AdminLoginIn(BaseModel):
+    username: str = Field(default="superadmin", min_length=2, max_length=64)
     passcode: str = Field(min_length=1, max_length=128)
+
+class AdminUserCreateIn(BaseModel):
+    username: str = Field(min_length=2, max_length=64)
+    display_name: str = Field(min_length=2, max_length=120)
+    role: str = Field(min_length=2, max_length=40)
+    passcode: str = Field(min_length=4, max_length=128)
+    is_active: bool = True
+
+class AdminUserUpdateIn(BaseModel):
+    display_name: str | None = Field(default=None, min_length=2, max_length=120)
+    role: str | None = Field(default=None, min_length=2, max_length=40)
+    passcode: str | None = Field(default=None, min_length=4, max_length=128)
+    is_active: bool | None = None
 
 class SettingsUpdateIn(BaseModel):
     settings: dict[str, str]

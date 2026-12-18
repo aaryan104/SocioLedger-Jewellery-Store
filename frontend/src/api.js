@@ -21,7 +21,11 @@ export const placeOrder = async (payload) => (await api.post('/api/orders', payl
 export const getOrders = async (email) => (await api.get('/api/orders', { params: { email } })).data.data;
 
 export const getSiteSettings = async () => (await api.get('/api/settings')).data.data;
-export const adminLogin = async (passcode) => (await api.post('/api/admin/login', { passcode })).data.token;
+export const getAdminRoles = async () => (await api.get('/api/admin/roles')).data.data;
+export const adminLogin = async (username, passcode) =>
+  (await api.post('/api/admin/login', { username, passcode })).data;
+export const getAdminMe = async (token) =>
+  (await api.get('/api/admin/me', { headers: { 'X-Admin-Token': token } })).data.user;
 export const updateAdminSettings = async (token, settings) =>
   (await api.put('/api/admin/settings', { settings }, { headers: { 'X-Admin-Token': token } })).data.data;
 export const resetAdminSettings = async (token) =>
@@ -30,6 +34,15 @@ export const getAdminOrders = async (token) =>
   (await api.get('/api/admin/orders', { headers: { 'X-Admin-Token': token } })).data.data;
 export const updateAdminOrder = async (token, orderId, patch) =>
   (await api.patch(`/api/admin/orders/${orderId}`, patch, { headers: { 'X-Admin-Token': token } })).data.data;
+
+export const getAdminUsers = async (token) =>
+  (await api.get('/api/admin/users', { headers: { 'X-Admin-Token': token } })).data.data;
+export const createAdminUser = async (token, payload) =>
+  (await api.post('/api/admin/users', payload, { headers: { 'X-Admin-Token': token } })).data.data;
+export const updateAdminUser = async (token, userId, payload) =>
+  (await api.patch(`/api/admin/users/${userId}`, payload, { headers: { 'X-Admin-Token': token } })).data.data;
+export const deleteAdminUser = async (token, userId) =>
+  (await api.delete(`/api/admin/users/${userId}`, { headers: { 'X-Admin-Token': token } })).data;
 
 export const createPaymentSession = async (payload) => (await api.post('/api/payments/create-session', payload)).data;
 export const verifyPayment = async (payload) => (await api.post('/api/payments/verify', payload)).data;

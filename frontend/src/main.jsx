@@ -72,20 +72,42 @@ import './style.css';
 const DEFAULT_SETTINGS = {
   announcement_text: 'LIVE SOCIOLEDGER CATALOGUE',
   brand_subtitle: 'SOCIOLEDGER VAULT',
+  store_fallback_name: 'SocioLedger Jewellery',
+  default_theme: 'dark',
   hero_badge: 'SOCIOLEDGER LIVE VAULT',
   hero_title_italic: 'Fine Jewellery Collection.',
   hero_subtitle:
     'Explore live designs directly from the SocioLedger vault — complete with verified gross, less, carat, and net weights.',
   hero_primary_cta: 'EXPLORE COLLECTION',
   hero_secondary_cta: 'FULL CATALOGUE',
+  hero_featured_design_id: '',
+  hero_image_source: 'photo',
+  hero_image_override_url: '',
+  home_featured_design_ids: '',
+  home_show_bento: 'true',
+  home_show_categories: 'true',
+  showroom_address_label: 'SHOWROOM ADDRESS',
+  showroom_phone_label: 'DIRECT CONTACT',
+  showroom_email_label: 'EMAIL',
+  showroom_status_label: 'LIVE CHANNEL STATUS',
   collection_eyebrow: 'LIVE CATALOGUE',
   collection_heading: 'Curated',
   collection_heading_italic: 'Designs',
+  categories_eyebrow: 'SOCIOLEDGER CATEGORIES',
   products_eyebrow: 'SOCIOLEDGER LIVE CATALOGUE',
   products_heading: 'Find your',
   products_heading_italic: 'forever piece.',
   products_subtitle:
     'Filtered live from SocioLedger designs with full weight specifications and CAD (.3dm) files.',
+  product_inquiry_note:
+    'Live specifications retrieved from SocioLedger. Contact the store for current gold rate valuation and custom sizing.',
+  checkout_eyebrow: 'SECURE E-COMMERCE CHECKOUT',
+  checkout_heading: 'Complete your',
+  checkout_heading_italic: 'order.',
+  orders_eyebrow: 'ORDER & PAYMENT HISTORY',
+  orders_heading: 'Your',
+  orders_heading_italic: 'orders.',
+  orders_subtitle: 'Look up your orders and payment receipts by checkout email.',
   footer_note: 'Live catalogue powered by SocioLedger APIs',
   gold_rate_per_gram: '0',
   making_charge_percent: '0',
@@ -219,7 +241,7 @@ function Header({ company, groups, siteSettings, theme, onToggleTheme, mobileSea
               </span>
             )}
             <div>
-              <strong>{company?.company_name || 'Loading Store…'}</strong>
+              <strong>{company?.company_name || siteSettings.store_fallback_name}</strong>
               <small>{siteSettings.brand_subtitle}</small>
             </div>
           </Link>
@@ -371,7 +393,7 @@ function ProductCard({ product, siteSettings, onInspect }) {
   );
 }
 
-function StoreBento({ company, productCount, categoryCount }) {
+function StoreBento({ company, productCount, categoryCount, siteSettings }) {
   const phone = formatPhone(company);
   const socials = socialLinksOf(company);
 
@@ -381,7 +403,7 @@ function StoreBento({ company, productCount, categoryCount }) {
         <div className="bento-card glass-panel">
           <MapPin size={18} className="gold-icon" />
           <div>
-            <small>SHOWROOM ADDRESS</small>
+            <small>{siteSettings.showroom_address_label}</small>
             <p>{company?.company_address || 'Loading address…'}</p>
           </div>
         </div>
@@ -389,7 +411,7 @@ function StoreBento({ company, productCount, categoryCount }) {
         <div className="bento-card glass-panel">
           <Phone size={18} className="gold-icon" />
           <div>
-            <small>DIRECT CONTACT</small>
+            <small>{siteSettings.showroom_phone_label}</small>
             <p className="mono">
               {phone ? <a href={`tel:${phone.replace(/\s+/g, '')}`}>{phone}</a> : 'Not listed'}
             </p>
@@ -399,7 +421,7 @@ function StoreBento({ company, productCount, categoryCount }) {
         <div className="bento-card glass-panel">
           <Mail size={18} className="gold-icon" />
           <div>
-            <small>EMAIL</small>
+            <small>{siteSettings.showroom_email_label}</small>
             <p className="break-word">
               {company?.company_email ? (
                 <a href={`mailto:${company.company_email}`}>{company.company_email}</a>
@@ -413,7 +435,7 @@ function StoreBento({ company, productCount, categoryCount }) {
         <div className="bento-card glass-panel status-card">
           <span className="status-dot" aria-hidden="true" />
           <div>
-            <small>LIVE CHANNEL STATUS</small>
+            <small>{siteSettings.showroom_status_label}</small>
             <p className="gold-text">
               {company?.id ? `SocioLedger (${company.id})` : 'SocioLedger Online'} · {productCount} Designs · {categoryCount} Categories
             </p>
@@ -437,25 +459,56 @@ function Home({ company, categories, products, groups, siteSettings, loading, er
   const [selectedGroup, setSelectedGroup] = useState('ALL');
   const [cadOnly, setCadOnly] = useState(false);
 
+  const curatedPool = useMemo(() => {
+    const pinnedIds = String(siteSettings.home_featured_design_ids || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!pinnedIds.length) return products;
+    const byId = new Map(products.map((p) => [idOf(p), p]));
+    const pinned = pinnedIds.map((pid) => byId.get(pid)).filter(Boolean);
+    return pinned.length ? pinned : products;
+  }, [products, siteSettings.home_featured_design_ids]);
+
   const groupCounts = useMemo(() => {
     const map = {};
-    for (const p of products) {
+    for (const p of curatedPool) {
       const g = groupOf(p);
       if (g) map[g] = (map[g] || 0) + 1;
     }
     return map;
-  }, [products]);
+  }, [curatedPool]);
 
-  const cadCount = useMemo(() => products.filter((p) => Boolean(cadOf(p))).length, [products]);
-  const featured = products[0] || null;
+  const cadCount = useMemo(() => curatedPool.filter((p) => Boolean(cadOf(p))).length, [curatedPool]);
+
+  const featured = useMemo(() => {
+    const targetId = String(siteSettings.hero_featured_design_id || '').trim();
+    if (targetId) {
+      const found = products.find((p) => idOf(p) === targetId || String(p.design_no) === targetId);
+      if (found) return found;
+    }
+    return curatedPool[0] || products[0] || null;
+  }, [products, curatedPool, siteSettings.hero_featured_design_id]);
+
+  const heroImageSrc = useMemo(() => {
+    const mode = siteSettings.hero_image_source || 'photo';
+    const override = String(siteSettings.hero_image_override_url || '').trim();
+    if (mode === 'override' && override) return override;
+    if (!featured) return override || '';
+    if (mode === 'icon_photo_url') return iconOf(featured) || imageOf(featured);
+    return imageOf(featured) || iconOf(featured);
+  }, [featured, siteSettings.hero_image_source, siteSettings.hero_image_override_url]);
 
   const visibleProducts = useMemo(() => {
-    return products.filter((p) => {
+    return curatedPool.filter((p) => {
       if (cadOnly && !cadOf(p)) return false;
       if (selectedGroup !== 'ALL' && groupOf(p) !== selectedGroup) return false;
       return true;
     });
-  }, [products, selectedGroup, cadOnly]);
+  }, [curatedPool, selectedGroup, cadOnly]);
+
+  const showBento = siteSettings.home_show_bento !== 'false';
+  const showCategories = siteSettings.home_show_categories !== 'false';
 
   return (
     <main className="page-shell">
@@ -467,7 +520,7 @@ function Home({ company, categories, products, groups, siteSettings, loading, er
               {siteSettings.hero_badge}
             </span>
             <h1>
-              {company?.company_name || 'Fine Jewellery'}
+              {company?.company_name || siteSettings.store_fallback_name}
               <br />
               <i>{siteSettings.hero_title_italic}</i>
             </h1>
@@ -488,7 +541,7 @@ function Home({ company, categories, products, groups, siteSettings, loading, er
               <Link className="hero-featured-link" to={`/product/${encodeURIComponent(idOf(featured))}`}>
                 <div className="hero-featured-img">
                   <ProductImage
-                    src={imageOf(featured)}
+                    src={heroImageSrc}
                     fallbackSrc={iconOf(featured)}
                     alt={nameOf(featured)}
                   />
@@ -513,7 +566,14 @@ function Home({ company, categories, products, groups, siteSettings, loading, er
         </div>
       </section>
 
-      <StoreBento company={company} productCount={products.length} categoryCount={categories.length} />
+      {showBento && (
+        <StoreBento
+          company={company}
+          productCount={products.length}
+          categoryCount={categories.length}
+          siteSettings={siteSettings}
+        />
+      )}
 
       <section className="collection-section" id="collection">
         <div className="section-head">
@@ -537,21 +597,23 @@ function Home({ company, categories, products, groups, siteSettings, loading, er
               setCadOnly(false);
             }}
           >
-            All Pieces ({products.length})
+            All Pieces ({curatedPool.length})
           </button>
-          {groups.map((g) => (
-            <button
-              key={g}
-              type="button"
-              className={`filter-pill ${selectedGroup === g && !cadOnly ? 'active' : ''}`}
-              onClick={() => {
-                setCadOnly(false);
-                setSelectedGroup(g);
-              }}
-            >
-              {g} ({groupCounts[g] || 0})
-            </button>
-          ))}
+          {groups
+            .filter((g) => groupCounts[g] > 0)
+            .map((g) => (
+              <button
+                key={g}
+                type="button"
+                className={`filter-pill ${selectedGroup === g && !cadOnly ? 'active' : ''}`}
+                onClick={() => {
+                  setCadOnly(false);
+                  setSelectedGroup(g);
+                }}
+              >
+                {g} ({groupCounts[g] || 0})
+              </button>
+            ))}
           {cadCount > 0 && (
             <button
               type="button"
@@ -566,9 +628,11 @@ function Home({ company, categories, products, groups, siteSettings, loading, er
           )}
         </div>
 
-        {categories.length > 0 && (
+        {showCategories && categories.length > 0 && (
           <div className="categories-block">
-            <small className="eyebrow">SOCIOLEDGER CATEGORIES ({categories.length})</small>
+            <small className="eyebrow">
+              {siteSettings.categories_eyebrow} ({categories.length})
+            </small>
             <div className="chip-scroller">
               {categories.map((cat) => (
                 <Link
@@ -872,9 +936,7 @@ function ProductPage({ siteSettings }) {
           <p className="mono-id">DESIGN {pick(product, ['design_no'], '—')}</p>
           <h1>{nameOf(product)}</h1>
           <h3 className="modal-price">{priceLabel(product, siteSettings)}</h3>
-          <p className="muted-copy">
-            Live specifications retrieved from SocioLedger. Contact the store for current gold rate valuation and custom sizing.
-          </p>
+          <p className="muted-copy">{siteSettings.product_inquiry_note}</p>
 
           <div className="detail-actions">
             <button
@@ -1097,8 +1159,10 @@ function CheckoutPage({ company, siteSettings }) {
 
   return (
     <main className="page-shell inner-page">
-      <p className="eyebrow">SECURE E-COMMERCE CHECKOUT</p>
-      <h1>Complete your <i>order.</i></h1>
+      <p className="eyebrow">{siteSettings.checkout_eyebrow}</p>
+      <h1>
+        {siteSettings.checkout_heading} <i>{siteSettings.checkout_heading_italic}</i>
+      </h1>
 
       <div className="cart-layout">
         <form className="checkout-form glass-panel" onSubmit={submit}>
@@ -1221,7 +1285,7 @@ function SuccessPage() {
   );
 }
 
-function OrdersPage() {
+function OrdersPage({ siteSettings }) {
   const [email, setEmail] = useState(() => localStorage.getItem('sl-last-email') || '');
   const [orders, setOrders] = useState([]);
   const [searched, setSearched] = useState(false);
@@ -1255,9 +1319,11 @@ function OrdersPage() {
 
   return (
     <main className="page-shell inner-page">
-      <p className="eyebrow">ORDER &amp; PAYMENT HISTORY</p>
-      <h1>Your <i>orders.</i></h1>
-      <p className="muted-copy">Look up your orders and payment receipts by checkout email.</p>
+      <p className="eyebrow">{siteSettings.orders_eyebrow}</p>
+      <h1>
+        {siteSettings.orders_heading} <i>{siteSettings.orders_heading_italic}</i>
+      </h1>
+      <p className="muted-copy">{siteSettings.orders_subtitle}</p>
 
       <form className="search-box glass-panel" onSubmit={submit}>
         <Mail size={16} />
@@ -1354,7 +1420,6 @@ function AppShell() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('sl-theme', theme);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', theme === 'light' ? '#ffffff' : '#141312');
   }, [theme]);
@@ -1368,6 +1433,9 @@ function AppShell() {
         if (catRes.status === 'fulfilled') setCategories(catRes.value);
         if (cfgRes.status === 'fulfilled' && cfgRes.value) {
           setSiteSettings((old) => ({ ...old, ...cfgRes.value }));
+          if (!localStorage.getItem('sl-theme') && cfgRes.value.default_theme) {
+            setTheme(cfgRes.value.default_theme);
+          }
         }
         if (prodRes.status === 'fulfilled') {
           setProducts(prodRes.value);
@@ -1383,6 +1451,14 @@ function AppShell() {
     };
   }, []);
 
+  const toggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('sl-theme', next);
+      return next;
+    });
+  };
+
   const groups = useMemo(() => [...new Set(products.map(groupOf))].filter(Boolean), [products]);
   const phone = formatPhone(company);
   const socials = socialLinksOf(company);
@@ -1394,7 +1470,7 @@ function AppShell() {
         groups={groups}
         siteSettings={siteSettings}
         theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={toggleTheme}
         mobileSearchOpen={mobileSearchOpen}
         setMobileSearchOpen={setMobileSearchOpen}
       />
@@ -1430,10 +1506,16 @@ function AppShell() {
         <Route path="/cart" element={<CartPage siteSettings={siteSettings} />} />
         <Route path="/checkout" element={<CheckoutPage company={company} siteSettings={siteSettings} />} />
         <Route path="/order-success" element={<SuccessPage />} />
-        <Route path="/orders" element={<OrdersPage />} />
+        <Route path="/orders" element={<OrdersPage siteSettings={siteSettings} />} />
         <Route
           path="/admin"
-          element={<AdminPage siteSettings={siteSettings} onSettingsChange={setSiteSettings} />}
+          element={
+            <AdminPage
+              siteSettings={siteSettings}
+              products={products}
+              onSettingsChange={setSiteSettings}
+            />
+          }
         />
         <Route
           path="*"
@@ -1449,7 +1531,7 @@ function AppShell() {
       <footer className="site-footer">
         <div className="footer-inner">
           <div>
-            <strong>{company?.company_name || 'SocioLedger Store'}</strong>
+            <strong>{company?.company_name || siteSettings.store_fallback_name}</strong>
             {company?.company_address && <p>{company.company_address}</p>}
             <p className="footer-contact">
               {phone && <span>{phone}</span>}
